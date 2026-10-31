@@ -131,6 +131,13 @@ export abstract class AbstractOffchainNamespace {
     return data as z.output<S>;
   }
 
+  /** Decode a legacy route whose successful body is the payload itself. */
+  protected async getRaw<S extends z.ZodType>(
+    request: OffchainGetRequest<S>,
+  ): Promise<z.output<S>> {
+    return this.#read(this.#url(request.path, request.query), request.schema);
+  }
+
   /**
    * Body of a successful read, decoded. Schema skew is reported against the
    * url that produced it, which is the only thing that says which read drifted.

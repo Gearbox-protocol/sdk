@@ -125,6 +125,15 @@ export interface OnchainByMode {
   both: MultichainSDK;
 }
 
+export type IPendingUpdates = GearboxAPI["pendingUpdates"]["list"];
+
+/** Backend-only pending updates, absent in onchain mode. */
+export interface IPendingUpdatesByMode {
+  onchain: undefined;
+  offchain: IPendingUpdates;
+  both: IPendingUpdates;
+}
+
 /**
  * Public contract of {@link GearboxSDK}: every namespace and sub-construction,
  * gated by {@link Mode}. Escape hatches `onchain` and `offchain` are not part
@@ -175,6 +184,7 @@ export interface IGearboxSDK<M extends Mode = Mode> {
    * Namespace for claimable rewards. Absent in `offchain` mode.
    **/
   readonly rewards: IRewardsByMode[M];
+  readonly pendingUpdates: IPendingUpdatesByMode[M];
 }
 
 /**

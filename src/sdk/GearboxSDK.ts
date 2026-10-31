@@ -1,4 +1,4 @@
-import type { ChainId } from "../model/index.js";
+import type { ChainId, PendingUpdateSubject } from "../model/index.js";
 import { GearboxAPI } from "../offchain/index.js";
 import type {
   ILogger,
@@ -23,6 +23,7 @@ import { RewardsNamespace } from "./rewards/index.js";
 import type {
   GearboxSDKOptions,
   IGearboxSDK,
+  IPendingUpdatesByMode,
   Mode,
   NamespaceOptions,
   OffchainByMode,
@@ -91,6 +92,8 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
    * Namespace for claimable rewards. Absent in `offchain` mode.
    **/
   public readonly rewards: IRewardsByMode[M];
+  /** Queued parameter changes. Absent in onchain mode. */
+  public readonly pendingUpdates: IPendingUpdatesByMode[M];
 
   readonly #attachOptions?: MultichainAttachOptions;
   readonly #onchain?: MultichainSDK;
@@ -209,6 +212,13 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
         ? new RewardsNamespace(this.#onchain, rewards, namespaceOptions)
         : undefined
     ) as IRewardsByMode[M];
+    const backend = this.#offchain;
+    this.pendingUpdates = (
+      backend
+        ? (subject: PendingUpdateSubject) =>
+            backend.pendingUpdates.list(subject)
+        : undefined
+    ) as IPendingUpdatesByMode[M];
   }
 
   /**
