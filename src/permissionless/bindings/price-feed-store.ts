@@ -3,6 +3,7 @@ import {
   type Address,
   type Chain,
   type DecodeFunctionDataReturnType,
+  decodeFunctionData,
   encodeAbiParameters,
   formatUnits,
   type Hex,
@@ -481,6 +482,39 @@ export class PriceFeedStoreContract extends BaseContract<typeof abi> {
               args: {
                 lowerBound: formatUnits(
                   BigInt(`0x${priceFeedCall.callData.slice(10)}`),
+                  18, // TODO: use decimals returned by getScale()
+                ), // uint256 formatted with 18 decimals
+              },
+            });
+          } else if (selector === "0x533258de") {
+            const { args } = decodeFunctionData({
+              abi: [
+                {
+                  type: "function",
+                  name: "setRateAndBounds",
+                  inputs: [
+                    {
+                      name: "_growthRate",
+                      type: "uint16",
+                    },
+                    {
+                      name: "_lowerBoundBase",
+                      type: "uint256",
+                    },
+                  ],
+                  outputs: [],
+                  stateMutability: "nonpayable",
+                },
+              ],
+              data: priceFeedCall.callData,
+            });
+            calls.push({
+              target: priceFeedCall.target,
+              functionName: "setRateAndBounds",
+              args: {
+                growthRate: args[0],
+                lowerBound: formatUnits(
+                  args[1],
                   18, // TODO: use decimals returned by getScale()
                 ), // uint256 formatted with 18 decimals
               },
