@@ -8,11 +8,26 @@ import {
   stringToHex,
   zeroAddress,
 } from "viem";
+import { iCreditFacadeV310Abi } from "../../abi/310/generated.js";
 import { iVersionAbi } from "../../abi/iVersion.js";
 import { signatureDegenNFTAbi } from "../../abi/signatureDegenNFT.js";
 import type { OpeningApprovalRequirement } from "../../model/openingApproval.js";
 import { UnsupportedOpeningApprovalError } from "../market/credit/errors.js";
 import type { OnchainSDK } from "../OnchainSDK.js";
+
+/** The facade owns the current gate, including when a caller hydrated an older snapshot. */
+export function readOpeningGate(
+  sdk: OnchainSDK,
+  facade: Address,
+  blockNumber?: bigint,
+) {
+  return sdk.client.readContract({
+    address: facade,
+    abi: iCreditFacadeV310Abi,
+    functionName: "degenNFT",
+    blockNumber,
+  });
+}
 
 export async function openingApprovalRequirement(
   sdk: OnchainSDK,
@@ -20,9 +35,10 @@ export async function openingApprovalRequirement(
   accountOwner: Address,
 ): Promise<OpeningApprovalRequirement> {
   const suite = sdk.marketRegister.findCreditManager(creditManager);
-  const { degenNFT, version } = suite.creditFacade;
-  if (isAddressEqual(degenNFT, zeroAddress)) return { status: "notRequired" };
+  const { address: facade, version } = suite.creditFacade;
   const blockNumber = await sdk.client.getBlockNumber({ cacheTime: 0 });
+  const degenNFT = await readOpeningGate(sdk, facade, blockNumber);
+  if (isAddressEqual(degenNFT, zeroAddress)) return { status: "notRequired" };
   let contractType: Hex;
   try {
     contractType = await sdk.client.readContract({

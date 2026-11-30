@@ -15,4 +15,5 @@ export * from "./OpeningSignerConfigurationError.js";
 export * from "./OpeningSignerError.js";
 export * from "./OpeningSignerQuorumError.js";
 export * from "./OpeningSignerVerificationError.js";
+export * from "./openingSignerPresentation.js";
 export * from "./readResponseBody.js";

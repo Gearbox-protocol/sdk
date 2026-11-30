@@ -1,25 +1,25 @@
 import {
   type Address,
+  encodeAbiParameters,
   getAddress,
-  type Hex,
   hashTypedData,
   isAddressEqual,
   recoverAddress,
 } from "viem";
+import { openingSignatureParams } from "../../abi/signatureDegenNFT.js";
 import type {
   OpeningApproval,
-  OpeningSignature,
   OpeningSignerResponse,
   RequiredOpeningApproval,
 } from "../../model/openingApproval.js";
 import { openingSignerResponseSchema } from "../../model/openingApproval.schema.js";
 import {
+  genericOpeningSignerFailure,
+  isOpeningSignerFailure,
   OffchainValidationError,
   OpeningSignerConfigurationError,
   OpeningSignerError,
-  OpeningSignerQuorumError,
   OpeningSignerVerificationError,
-  readResponseBody,
 } from "../errors/index.js";
 import { fetchOffchainResponse, readOffchainJson } from "../transport.js";
 import type { OpeningSignerRegistry } from "../types.js";
@@ -34,83 +34,21 @@ const types = {
   ],
 } as const;
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
-
-async function sign(
+async function verifyApproval(
   url: string,
-  expected: Address,
-  req: RequiredOpeningApproval,
-  signal: AbortSignal,
-  timeout: number,
-): Promise<OpeningSignerResponse> {
-  const { chainId, creditManager, accountOwner } = req;
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetchOffchainResponse(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chainId,
-        creditManager: getAddress(creditManager),
-        accountOwner: getAddress(accountOwner),
-      }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
-    });
-    if (!res.ok) {
-      const raw = res.headers.get("retry-after");
-      const seconds =
-        raw !== null && /^\d+$/.test(raw) ? Number(raw) : undefined;
-      const error = OpeningSignerError.fromStatus(
-        url,
-        res.status,
-        await readResponseBody(res),
-        seconds,
-      );
-      const delay = seconds ?? 1;
-      if (res.status !== 503 || attempt === 1 || delay > 300) throw error;
-      await wait(delay * 1000, signal);
-      continue;
-    }
-    const parsed = openingSignerResponseSchema.safeParse(
-      await readOffchainJson(url, res),
-    );
-    if (!parsed.success) throw new OffchainValidationError(url, parsed.error);
-    await verifyResponse(url, parsed.data, expected, req);
-    return parsed.data;
-  }
-}
-
-async function verifyResponse(
-  url: string,
+  primary: Address,
   response: OpeningSignerResponse,
-  expected: Address,
   req: RequiredOpeningApproval,
-): Promise<void> {
-  const { creditManager, accountOwner, chainId } = req;
-  const message = {
-    creditManager,
-    accountOwner,
-    nonce: response.nonce,
-    deadline: response.deadline,
-  };
+): Promise<OpeningApproval> {
+  const { chainId, creditManager, accountOwner, degenNFT } = req;
+  const { nonce, deadline, degenNFTData } = response;
+  const message = { creditManager, accountOwner, nonce, deadline };
   const digest = hashTypedData({
     domain: {
       name: "SignatureDegenNFT",
       version: "3_10",
       chainId,
-      verifyingContract: req.degenNFT,
+      verifyingContract: degenNFT,
     },
     primaryType: "Mint",
     types,
@@ -119,28 +57,44 @@ async function verifyResponse(
   if (
     !isAddressEqual(response.creditManager, creditManager) ||
     !isAddressEqual(response.accountOwner, accountOwner) ||
-    !isAddressEqual(response.degenNFT, req.degenNFT) ||
-    !isAddressEqual(response.signer, expected) ||
-    response.nonce !== req.nonce ||
-    response.deadline < Math.floor(Date.now() / 1000) ||
-    digest !== response.digest.toLowerCase()
+    !isAddressEqual(response.degenNFT, degenNFT) ||
+    nonce !== req.nonce ||
+    deadline <= Math.floor(Date.now() / 1000) ||
+    digest !== response.digest.toLowerCase() ||
+    response.signatures.length < req.minSignaturesRequired ||
+    !response.signatures.some(s => isAddressEqual(s.signer, primary))
   )
-    throw new OpeningSignerVerificationError(url, expected);
-  let recovered: Address;
-  try {
-    recovered = await recoverAddress({
-      hash: digest,
-      signature: response.signature,
-    });
-  } catch (cause) {
-    throw new OpeningSignerVerificationError(
-      url,
-      expected,
-      cause instanceof Error ? cause : undefined,
-    );
+    throw new OpeningSignerVerificationError(url, primary);
+
+  const signatures = [];
+  let previous = 0n;
+  for (const { signer, signature } of response.signatures) {
+    if (
+      BigInt(signer) <= previous ||
+      !req.authorizedSigners.some(a => isAddressEqual(a, signer))
+    )
+      throw new OpeningSignerVerificationError(url, signer);
+    previous = BigInt(signer);
+    let recovered: Address;
+    try {
+      recovered = await recoverAddress({ hash: digest, signature });
+    } catch (cause) {
+      throw new OpeningSignerVerificationError(
+        url,
+        signer,
+        cause instanceof Error ? cause : undefined,
+      );
+    }
+    if (!isAddressEqual(recovered, signer))
+      throw new OpeningSignerVerificationError(url, signer);
+    signatures.push({ ...message, signature });
   }
-  if (!isAddressEqual(recovered, expected))
-    throw new OpeningSignerVerificationError(url, expected);
+  if (
+    encodeAbiParameters(openingSignatureParams, [signatures]).toLowerCase() !==
+    degenNFTData.toLowerCase()
+  )
+    throw new OpeningSignerVerificationError(url, primary);
+  return { chainId, degenNFT, signatures, degenNFTData };
 }
 
 export async function collectOpeningApproval(
@@ -148,68 +102,58 @@ export async function collectOpeningApproval(
   registries: readonly OpeningSignerRegistry[] = defaultOpeningSignerRegistries,
   timeout: number = 30_000,
 ): Promise<OpeningApproval> {
-  const eligible = new Map<Address, string>();
-  for (const registry of registries) {
-    if (
-      registry.chainId !== req.chainId ||
-      !isAddressEqual(registry.marketConfigurator, req.marketConfigurator)
-    )
-      continue;
-    for (const signer of registry.signers) {
-      if (req.authorizedSigners.some(a => isAddressEqual(a, signer.address)))
-        eligible.set(getAddress(signer.address), signer.url);
-    }
-  }
-  if (
-    req.minSignaturesRequired < 1 ||
-    eligible.size < req.minSignaturesRequired
-  )
-    throw new OpeningSignerConfigurationError(
-      "Insufficient configured authorized opening signers",
-    );
-  const controller = new AbortController();
-  const groups = new Map<Hex, Map<Address, OpeningSignature>>();
   try {
-    // Each endpoint chooses its own deadline. Only identical digests form a quorum.
-    return await new Promise<OpeningApproval>((resolve, reject) => {
-      let pending = eligible.size;
-      const failures: unknown[] = [];
-      for (const [expected, url] of eligible) {
-        sign(url, expected, req, controller.signal, timeout)
-          .then(({ digest, signer, degenNFT: _degenNFT, ...entry }) => {
-            const key = digest.toLowerCase() as Hex;
-            const group =
-              groups.get(key) ?? new Map<Address, OpeningSignature>();
-            group.set(signer, entry);
-            groups.set(key, group);
-            if (group.size === req.minSignaturesRequired) {
-              const signatures = [...group]
-                .sort(([a], [b]) => (BigInt(a) < BigInt(b) ? -1 : 1))
-                .map(([, e]) => e);
-              resolve({
-                chainId: req.chainId,
-                degenNFT: req.degenNFT,
-                signatures,
-              });
-            }
-          })
-          .catch(error => {
-            failures.push(error);
-          })
-          .finally(() => {
-            if (--pending === 0)
-              reject(
-                failures.length === 1 && eligible.size === 1
-                  ? failures[0]
-                  : new OpeningSignerQuorumError(
-                      failures,
-                      req.minSignaturesRequired,
-                    ),
-              );
-          });
-      }
-    });
-  } finally {
-    controller.abort();
+    return await requestOpeningApproval(req, registries, timeout);
+  } catch (error) {
+    if (isOpeningSignerFailure(error)) throw error;
+    // Keep diagnostic subclasses (including transport causes and schema issues)
+    // for existing callers while giving every signing failure a UI category.
+    throw Object.assign(
+      error instanceof Error
+        ? error
+        : new Error("Opening signer failed", { cause: error }),
+      genericOpeningSignerFailure,
+    );
   }
+}
+
+async function requestOpeningApproval(
+  req: RequiredOpeningApproval,
+  registries: readonly OpeningSignerRegistry[],
+  timeout: number,
+): Promise<OpeningApproval> {
+  const { chainId, creditManager, accountOwner } = req;
+  const endpoint = registries
+    .filter(
+      r =>
+        r.chainId === chainId &&
+        isAddressEqual(r.marketConfigurator, req.marketConfigurator),
+    )
+    .flatMap(r => r.signers)
+    .find(s => req.authorizedSigners.some(a => isAddressEqual(a, s.address)));
+  if (!endpoint || req.minSignaturesRequired < 1)
+    throw new OpeningSignerConfigurationError(
+      "No configured aggregator for this opening policy",
+    );
+
+  // Keep the stage prefix (including /prod/) for registries using the old route.
+  const route = new URL(endpoint.url);
+  route.pathname = route.pathname.replace(/\/sign\/?$/, "/opening-signatures");
+  const url = route.toString();
+  const res = await fetchOffchainResponse(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chainId,
+      creditManager: getAddress(creditManager),
+      accountOwner: getAddress(accountOwner),
+    }),
+    signal: AbortSignal.timeout(timeout),
+  });
+  if (!res.ok) throw await OpeningSignerError.fromResponse(url, res);
+  const parsed = openingSignerResponseSchema.safeParse(
+    await readOffchainJson(url, res),
+  );
+  if (!parsed.success) throw new OffchainValidationError(url, parsed.error);
+  return verifyApproval(url, endpoint.address, parsed.data, req);
 }

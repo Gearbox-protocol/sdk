@@ -43,7 +43,10 @@ import {
   extractQuotaTokens,
   mergePriceUpdates,
 } from "./multicall-utils.js";
-import { openingApprovalRequirement } from "./openingApproval.js";
+import {
+  openingApprovalRequirement,
+  readOpeningGate,
+} from "./openingApproval.js";
 import type {
   AssembleCaOperationsProps,
   AssembleClaimDelayedCallsProps,
@@ -296,15 +299,18 @@ export class CreditAccountsServiceV310
     return openingApprovalRequirement(this.sdk, creditManager, accountOwner);
   }
 
-  #validateApproval(
+  async #validateApproval(
     approval: OpeningApproval,
     cm: Address,
     owner: Address,
-  ): void {
+  ): Promise<void> {
     const facade = this.sdk.marketRegister.findCreditManager(cm).creditFacade;
     if (
       approval.chainId !== this.sdk.chainId ||
-      !isAddressEqual(facade.degenNFT, approval.degenNFT) ||
+      !isAddressEqual(
+        await readOpeningGate(this.sdk, facade.address),
+        approval.degenNFT,
+      ) ||
       !approval.signatures.length ||
       approval.signatures.some(
         s =>
@@ -346,10 +352,15 @@ export class CreditAccountsServiceV310
         throw new InvalidOpeningApprovalError(
           "Cannot attach an opening approval to a reopen",
         );
-      this.#validateApproval(props.openingApproval, creditManager, to);
-      degenNFTData = encodeAbiParameters(openingSignatureParams, [
+      await this.#validateApproval(props.openingApproval, creditManager, to);
+      const encoded = encodeAbiParameters(openingSignatureParams, [
         props.openingApproval.signatures,
       ]);
+      degenNFTData = props.openingApproval.degenNFTData ?? encoded;
+      if (degenNFTData.toLowerCase() !== encoded.toLowerCase())
+        throw new InvalidOpeningApprovalError(
+          "Encoded opening approval does not match signatures",
+        );
     }
     const cm = cmSuite.creditManager;
     let tokenToWithdraw: Address | undefined;

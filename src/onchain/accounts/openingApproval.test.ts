@@ -8,11 +8,17 @@ const address = "0x1111111111111111111111111111111111111111";
 function sdkWithFailedTypeRead(error: Error): OnchainSDK {
   return {
     marketRegister: {
-      findCreditManager: () => ({ creditFacade: { degenNFT: address } }),
+      findCreditManager: () => ({
+        creditFacade: {
+          address,
+          degenNFT: "0x00000000000000000000000000000000000001e0",
+        },
+      }),
     },
     client: {
       getBlockNumber: async () => 1n,
-      readContract: async () => {
+      readContract: async ({ functionName }: { functionName: string }) => {
+        if (functionName === "degenNFT") return address;
         throw error;
       },
     },

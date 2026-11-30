@@ -9,7 +9,7 @@ export const defaultOpeningSignerRegistries: readonly OpeningSignerRegistry[] =
       signers: [
         {
           address: "0x25a116142fE62a9aCE9AeeF09AF1857de44DCd29",
-          url: "https://signer.gear-dev.dev/sign",
+          url: "https://signer.gear-dev.dev/opening-signatures",
         },
       ],
     },

@@ -2,7 +2,9 @@ import type { Address } from "viem";
 import type { ChainId } from "../model/primitives.js";
 import type { ILogger } from "../onchain/types/logger.js";
 
-/** Trusted signer endpoints for one market configurator. */
+/** Aggregate endpoints for one market configurator, in preference order.
+ * Each address identifies the ACL-authorized primary signer for its URL.
+ */
 export interface OpeningSignerRegistry {
   chainId: ChainId;
   marketConfigurator: Address;
