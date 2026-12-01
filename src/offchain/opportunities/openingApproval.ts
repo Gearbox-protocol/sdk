@@ -2,6 +2,7 @@ import {
   type Address,
   encodeAbiParameters,
   getAddress,
+  type Hex,
   hashTypedData,
   isAddressEqual,
   recoverAddress,
@@ -9,6 +10,7 @@ import {
 import { openingSignatureParams } from "../../abi/signatureDegenNFT.js";
 import type {
   OpeningApproval,
+  OpeningSignaturesRequest,
   OpeningSignerResponse,
   RequiredOpeningApproval,
 } from "../../model/openingApproval.js";
@@ -101,12 +103,70 @@ export async function collectOpeningApproval(
   url: string | null = defaultOpeningSignerUrl,
   timeout: number = 30_000,
 ): Promise<OpeningApproval> {
+  if (req.minSignaturesRequired < 1)
+    throw new OpeningSignerConfigurationError(
+      "Opening signer threshold must be positive",
+    );
+  return requestOpeningSignatures(req, url, timeout, (endpoint, json) => {
+    const parsed = openingSignerResponseSchema.safeParse(json);
+    if (!parsed.success)
+      throw new OffchainValidationError(endpoint, parsed.error);
+    return verifyApproval(endpoint, parsed.data, req);
+  });
+}
+
+const openingDataSchema = openingSignerResponseSchema.pick({
+  degenNFTData: true,
+});
+
+export function requestOpeningData(
+  req: OpeningSignaturesRequest,
+  url: string | null = defaultOpeningSignerUrl,
+  timeout: number = 30_000,
+): Promise<Hex> {
+  return requestOpeningSignatures(req, url, timeout, (endpoint, json) => {
+    const parsed = openingDataSchema.safeParse(json);
+    if (!parsed.success)
+      throw new OffchainValidationError(endpoint, parsed.error);
+    return parsed.data.degenNFTData;
+  });
+}
+
+async function requestOpeningSignatures<T>(
+  req: OpeningSignaturesRequest,
+  url: string | null,
+  timeout: number,
+  decode: (url: string, json: unknown) => T | Promise<T>,
+): Promise<T> {
   try {
-    return await requestOpeningApproval(req, url, timeout);
+    const { chainId, creditManager, accountOwner } = req;
+    if (!url)
+      throw new OpeningSignerConfigurationError(
+        "Opening signer URL is not configured",
+      );
+    const endpoint = new URL(url);
+    endpoint.pathname = endpoint.pathname.replace(
+      /\/sign\/?$/,
+      "/opening-signatures",
+    );
+    const aggregateUrl = endpoint.toString();
+    const res = await fetchOffchainResponse(aggregateUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chainId,
+        creditManager: getAddress(creditManager),
+        accountOwner: getAddress(accountOwner),
+      }),
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (!res.ok) throw await OpeningSignerError.fromResponse(aggregateUrl, res);
+    return await decode(
+      aggregateUrl,
+      await readOffchainJson(aggregateUrl, res),
+    );
   } catch (error) {
     if (isOpeningSignerFailure(error)) throw error;
-    // Keep diagnostic subclasses (including transport causes and schema issues)
-    // for existing callers while giving every signing failure a UI category.
     throw Object.assign(
       error instanceof Error
         ? error
@@ -114,44 +174,4 @@ export async function collectOpeningApproval(
       genericOpeningSignerFailure,
     );
   }
-}
-
-async function requestOpeningApproval(
-  req: RequiredOpeningApproval,
-  url: string | null,
-  timeout: number,
-): Promise<OpeningApproval> {
-  const { chainId, creditManager, accountOwner } = req;
-  if (!url)
-    throw new OpeningSignerConfigurationError(
-      "Opening signer URL is not configured",
-    );
-  if (req.minSignaturesRequired < 1)
-    throw new OpeningSignerConfigurationError(
-      "Opening signer threshold must be positive",
-    );
-
-  const endpoint = new URL(url);
-  endpoint.pathname = endpoint.pathname.replace(
-    /\/sign\/?$/,
-    "/opening-signatures",
-  );
-  const aggregateUrl = endpoint.toString();
-  const res = await fetchOffchainResponse(aggregateUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chainId,
-      creditManager: getAddress(creditManager),
-      accountOwner: getAddress(accountOwner),
-    }),
-    signal: AbortSignal.timeout(timeout),
-  });
-  if (!res.ok) throw await OpeningSignerError.fromResponse(aggregateUrl, res);
-  const parsed = openingSignerResponseSchema.safeParse(
-    await readOffchainJson(aggregateUrl, res),
-  );
-  if (!parsed.success)
-    throw new OffchainValidationError(aggregateUrl, parsed.error);
-  return verifyApproval(aggregateUrl, parsed.data, req);
 }

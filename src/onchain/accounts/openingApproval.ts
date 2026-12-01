@@ -29,16 +29,15 @@ export function readOpeningGate(
   });
 }
 
-export async function openingApprovalRequirement(
+export async function signatureOpeningGate(
   sdk: OnchainSDK,
   creditManager: Address,
-  accountOwner: Address,
-): Promise<OpeningApprovalRequirement> {
+  blockNumber?: bigint,
+): Promise<Address | undefined> {
   const suite = sdk.marketRegister.findCreditManager(creditManager);
   const { address: facade, version } = suite.creditFacade;
-  const blockNumber = await sdk.client.getBlockNumber({ cacheTime: 0 });
   const degenNFT = await readOpeningGate(sdk, facade, blockNumber);
-  if (isAddressEqual(degenNFT, zeroAddress)) return { status: "notRequired" };
+  if (isAddressEqual(degenNFT, zeroAddress)) return undefined;
   let contractType: Hex;
   try {
     contractType = await sdk.client.readContract({
@@ -57,14 +56,25 @@ export async function openingApprovalRequirement(
           error instanceof ContractFunctionZeroDataError,
       )
     ) {
-      return { status: "notRequired" };
+      return undefined;
     }
     throw cause;
   }
   if (contractType !== stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 }))
-    return { status: "notRequired" };
+    return undefined;
   if (version < 311 || suite.rwaFactory)
     throw new UnsupportedOpeningApprovalError(suite.creditFacade.address);
+  return degenNFT;
+}
+
+export async function openingApprovalRequirement(
+  sdk: OnchainSDK,
+  creditManager: Address,
+  accountOwner: Address,
+): Promise<OpeningApprovalRequirement> {
+  const blockNumber = await sdk.client.getBlockNumber({ cacheTime: 0 });
+  const degenNFT = await signatureOpeningGate(sdk, creditManager, blockNumber);
+  if (!degenNFT) return { status: "notRequired" };
   const base = { address: degenNFT, abi: signatureDegenNFTAbi } as const;
   const [[, nonce], marketConfigurator, acl, minSignaturesRequired] =
     await sdk.client.multicall({

@@ -346,11 +346,18 @@ export class CreditAccountsServiceV310
       rwaOptions,
     } = props;
     const cmSuite = this.sdk.marketRegister.findCreditManager(creditManager);
-    let degenNFTData: Hex | undefined;
+    let { degenNFTData } = props;
+    if (
+      (props.openingApproval || degenNFTData !== undefined) &&
+      reopenCreditAccount
+    )
+      throw new InvalidOpeningApprovalError(
+        "Cannot attach an opening approval to a reopen",
+      );
     if (props.openingApproval) {
-      if (reopenCreditAccount)
+      if (degenNFTData !== undefined)
         throw new InvalidOpeningApprovalError(
-          "Cannot attach an opening approval to a reopen",
+          "Supply either openingApproval or degenNFTData",
         );
       await this.#validateApproval(props.openingApproval, creditManager, to);
       const encoded = encodeAbiParameters(openingSignatureParams, [

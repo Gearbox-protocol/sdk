@@ -16,11 +16,14 @@ export interface OpeningApproval {
   degenNFTData?: Hex;
 }
 
-export interface RequiredOpeningApproval {
-  status: "signaturesRequired";
+export interface OpeningSignaturesRequest {
   chainId: number;
   creditManager: Address;
   accountOwner: Address;
+}
+
+export interface RequiredOpeningApproval extends OpeningSignaturesRequest {
+  status: "signaturesRequired";
   degenNFT: Address;
   marketConfigurator: Address;
   nonce: number;
