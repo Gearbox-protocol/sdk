@@ -603,6 +603,35 @@ describe("buildTx — openEmpty", () => {
   }
   afterEach(() => vi.restoreAllMocks());
 
+  it.each([
+    ["no gate", zeroAddress],
+    ["a non-signature NFT", POOL],
+  ] as const)(
+    "builds without a signer when the facade has %s",
+    async (_label, gate) => {
+      const { sdk, txs } = mockChain();
+      sdk.client.readContract.mockResolvedValueOnce(gate);
+      if (gate !== zeroAddress)
+        sdk.client.readContract.mockResolvedValueOnce(
+          stringToHex("DEGEN_NFT::MIDAS", { size: 32 }),
+        );
+      const signer = new GearboxAPI({
+        chainIds: [CHAIN_ID],
+        openingSignerUrl: null,
+      }).opportunities;
+      const signing = vi.spyOn(signer, "requestOpeningData");
+      const execute = new ExecuteApi(
+        () => sdk as unknown as OnchainSDK,
+        signer,
+      );
+      await expect(execute.buildTx(openingRequest)).resolves.toBe(txs.open);
+      expect(signing).not.toHaveBeenCalled();
+      expect(sdk.accounts.openCA).toHaveBeenCalledWith(
+        expect.not.objectContaining({ degenNFTData: expect.anything() }),
+      );
+    },
+  );
+
   it.each(["default", "configured"])(
     "forwards the opaque payload from the %s signer after only the two gate reads",
     async mode => {
