@@ -117,9 +117,6 @@ function mockChain(overrides?: {
       removeLiquidity: vi.fn(() => ({ tx: txs.withdraw, calls: [CALL] })),
     },
     accounts: {
-      getOpeningApprovalRequirement: vi.fn(async () => ({
-        status: "notRequired",
-      })),
       openCA: vi.fn(async () => txs.open),
       getCreditAccountData: vi.fn(async () =>
         "account" in (overrides ?? {}) ? overrides?.account : account,
@@ -580,7 +577,6 @@ describe("buildTx — borrow", () => {
       ethAmount: 0n,
     });
 
-    expect(sdk.accounts.getOpeningApprovalRequirement).not.toHaveBeenCalled();
     expect(sdk.client.readContract).not.toHaveBeenCalled();
     expect(sdk.accounts.openCA).toHaveBeenCalledWith(
       expect.objectContaining({ reopenCreditAccount: CREDIT_ACCOUNT }),
@@ -713,30 +709,14 @@ describe("buildTx — openEmpty", () => {
       expect(sdk.accounts.openCA).not.toHaveBeenCalled();
     },
   );
-  it("preserves custom approval helpers and explicitly supplied approvals", async () => {
-    const { sdk } = mockChain();
-    const gate = { status: "signaturesRequired" };
-    sdk.accounts.getOpeningApprovalRequirement.mockResolvedValue(gate);
+  it("passes explicitly supplied approvals directly to openCA", async () => {
+    const { sdk, execute } = mockChain();
     const approval = { chainId: CHAIN_ID, degenNFT: POOL, signatures: [] };
-    const requestOpeningApproval = vi.fn().mockResolvedValue(approval);
-    const execute = new ExecuteApi(() => sdk as unknown as OnchainSDK, {
-      requestOpeningApproval,
-    });
-    const request = {
-      kind: "openEmpty",
-      chainId: CHAIN_ID,
-      creditManager: CREDIT_MANAGER,
-      wallet: WALLET,
-      sim,
-    } as const;
-    await execute.buildTx(request);
-    expect(requestOpeningApproval).toHaveBeenCalledWith(gate);
+    await execute.buildTx({ ...openingRequest, openingApproval: approval });
+    expect(sdk.client.readContract).not.toHaveBeenCalled();
     expect(sdk.accounts.openCA).toHaveBeenCalledWith(
       expect.objectContaining({ openingApproval: approval }),
     );
-    await execute.buildTx({ ...request, openingApproval: approval });
-    expect(requestOpeningApproval).toHaveBeenCalledTimes(1);
-    expect(sdk.accounts.getOpeningApprovalRequirement).toHaveBeenCalledTimes(1);
   });
 
   it("opens on nothing: no collateral, no debt, no path, no quota", async () => {

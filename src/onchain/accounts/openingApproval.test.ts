@@ -1,7 +1,7 @@
 import { BaseError, ContractFunctionZeroDataError } from "viem";
 import { describe, expect, it } from "vitest";
 import type { OnchainSDK } from "../OnchainSDK.js";
-import { openingApprovalRequirement } from "./openingApproval.js";
+import { signatureOpeningGate } from "./openingApproval.js";
 
 const address = "0x1111111111111111111111111111111111111111";
 
@@ -16,7 +16,6 @@ function sdkWithFailedTypeRead(error: Error): OnchainSDK {
       }),
     },
     client: {
-      getBlockNumber: async () => 1n,
       readContract: async ({ functionName }: { functionName: string }) => {
         if (functionName === "degenNFT") return address;
         throw error;
@@ -33,19 +32,13 @@ describe("opening approval discovery", () => {
     const sdk = sdkWithFailedTypeRead(
       new BaseError("Contract read failed", { cause: error }),
     );
-    await expect(
-      openingApprovalRequirement(sdk, address, address),
-    ).resolves.toEqual({ status: "notRequired" });
+    await expect(signatureOpeningGate(sdk, address)).resolves.toBeUndefined();
   });
 
   it("propagates an RPC failure when checking the gate", async () => {
     const error = new BaseError("RPC unavailable");
     await expect(
-      openingApprovalRequirement(
-        sdkWithFailedTypeRead(error),
-        address,
-        address,
-      ),
+      signatureOpeningGate(sdkWithFailedTypeRead(error), address),
     ).rejects.toBe(error);
   });
 });

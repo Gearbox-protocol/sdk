@@ -5,8 +5,8 @@ import type {
   SecuritizeRegisterMessage,
 } from "../../model/index.js";
 import { RWA_FACTORY_SECURITIZE } from "../../model/index.js";
-import type { OffchainOpportunities } from "../../offchain/opportunities/OffchainOpportunities.js";
 import { requestOpeningData } from "../../offchain/opportunities/openingApproval.js";
+import type { IOffchainOpportunities } from "../../offchain/opportunities/types.js";
 import { signatureOpeningGate } from "../../onchain/accounts/openingApproval.js";
 import type {
   AccountCalculatorOperation,
@@ -30,9 +30,7 @@ import type {
   PrepareRequest,
 } from "./types.js";
 
-type OpeningSigner =
-  | Pick<OffchainOpportunities, "requestOpeningData">
-  | Pick<OffchainOpportunities, "requestOpeningApproval">;
+type OpeningSigner = Pick<IOffchainOpportunities, "requestOpeningData">;
 type OpeningArgs = Pick<OpenCAProps, "openingApproval" | "degenNFTData">;
 
 /**
@@ -136,25 +134,13 @@ export class ExecuteApi implements IOpportunitiesExecute {
       return {};
 
     const { creditManager, wallet: accountOwner, chainId } = request;
-    if ("requestOpeningData" in this.#signer) {
-      if (!(await signatureOpeningGate(sdk, creditManager))) return {};
-      const degenNFTData = await this.#signer.requestOpeningData({
-        chainId,
-        creditManager,
-        accountOwner,
-      });
-      return { degenNFTData };
-    }
-
-    // Existing custom signers accept the full opening requirement and return structs.
-    const requirement = await sdk.accounts.getOpeningApprovalRequirement(
+    if (!(await signatureOpeningGate(sdk, creditManager))) return {};
+    const degenNFTData = await this.#signer.requestOpeningData({
+      chainId,
       creditManager,
       accountOwner,
-    );
-    if (requirement.status !== "signaturesRequired") return {};
-    return {
-      openingApproval: await this.#signer.requestOpeningApproval(requirement),
-    };
+    });
+    return { degenNFTData };
   }
 }
 

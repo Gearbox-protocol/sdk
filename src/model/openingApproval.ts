@@ -22,19 +22,6 @@ export interface OpeningSignaturesRequest {
   accountOwner: Address;
 }
 
-export interface RequiredOpeningApproval extends OpeningSignaturesRequest {
-  status: "signaturesRequired";
-  degenNFT: Address;
-  marketConfigurator: Address;
-  nonce: number;
-  minSignaturesRequired: number;
-  authorizedSigners: readonly Address[];
-}
-
-export type OpeningApprovalRequirement =
-  | { status: "notRequired" }
-  | RequiredOpeningApproval;
-
 /** JSON response from POST /opening-signatures. */
 export interface OpeningSignerResponse
   extends Omit<OpeningSignature, "signature"> {

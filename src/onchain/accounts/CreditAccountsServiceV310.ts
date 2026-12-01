@@ -5,10 +5,7 @@ import { iBaseRewardPoolAbi } from "../../abi/iBaseRewardPool.js";
 import { ierc4626AdapterAbi } from "../../abi/ierc4626Adapter.js";
 import { openingSignatureParams } from "../../abi/signatureDegenNFT.js";
 import type { RWAOpenAccountRequirements } from "../../model/index.js";
-import type {
-  OpeningApproval,
-  OpeningApprovalRequirement,
-} from "../../model/openingApproval.js";
+import type { OpeningApproval } from "../../model/openingApproval.js";
 import type {
   Asset,
   CreditAccountData,
@@ -43,10 +40,7 @@ import {
   extractQuotaTokens,
   mergePriceUpdates,
 } from "./multicall-utils.js";
-import {
-  openingApprovalRequirement,
-  readOpeningGate,
-} from "./openingApproval.js";
+import { readOpeningGate } from "./openingApproval.js";
 import type {
   AssembleCaOperationsProps,
   AssembleClaimDelayedCallsProps,
@@ -287,16 +281,6 @@ export class CreditAccountsServiceV310
       .findCreditManager(creditManager)
       .degenNFT();
     return nft?.getOpenAccountRequirements(borrower, props);
-  }
-
-  /**
-   * {@inheritDoc ICreditAccountsService.getOpeningApprovalRequirement}
-   **/
-  public getOpeningApprovalRequirement(
-    creditManager: Address,
-    accountOwner: Address,
-  ): Promise<OpeningApprovalRequirement> {
-    return openingApprovalRequirement(this.sdk, creditManager, accountOwner);
   }
 
   async #validateApproval(
