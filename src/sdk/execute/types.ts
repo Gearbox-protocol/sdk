@@ -144,7 +144,7 @@ export interface IOpportunitiesExecute {
    * redeem the result priced.
    *
    * For fresh openings, resolves the owner’s signature requirement and requests
-   * inline approval from configured signers unless the caller supplied one.
+   * inline approval from the opening-signatures endpoint unless the caller supplied one.
    *
    * @throws on a refused `prepare` result; when a `pool` request names a route
    * the pool has no metadata for, or one the pool does not accept a transaction

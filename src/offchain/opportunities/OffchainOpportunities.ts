@@ -49,9 +49,18 @@ export class OffchainOpportunities
       throw new OpeningSignerConfigurationError(
         "Opening signer chain is not configured",
       );
+    // Older JS clients may still supply a production registry or an empty
+    // registry to disable signing. Never silently route those requests to staging.
+    if (
+      this.#options.openingSignerUrl === undefined &&
+      "openingSignerRegistries" in this.#options
+    )
+      throw new OpeningSignerConfigurationError(
+        "Replace openingSignerRegistries with openingSignerUrl (or null to disable signing)",
+      );
     return collectOpeningApproval(
       requirement,
-      this.#options.openingSignerRegistries,
+      this.#options.openingSignerUrl,
       this.#options.timeout,
     );
   }

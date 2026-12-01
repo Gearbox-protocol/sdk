@@ -38,18 +38,7 @@ const req: RequiredOpeningApproval = {
 const url = "https://signer.example/prod/opening-signatures";
 const client = new GearboxAPI({
   chainIds: [1],
-  openingSignerRegistries: [
-    {
-      chainId: 1,
-      marketConfigurator: cm,
-      signers: [
-        {
-          address: accounts[0].address,
-          url: "https://signer.example/prod/sign",
-        },
-      ],
-    },
-  ],
+  openingSignerUrl: "https://signer.example/prod/sign",
 }).opportunities;
 async function response(
   deadline = Math.floor(Date.now() / 1000) + 900,
@@ -122,6 +111,40 @@ describe("aggregate opening approval", () => {
       ok.signatures.map(s => s.signature),
     );
   });
+  it("uses staging by default", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(await response()));
+    await new GearboxAPI({
+      chainIds: [1],
+    }).opportunities.requestOpeningApproval(req);
+    expect(fetch).toHaveBeenCalledWith(
+      "https://signer.gear-dev.dev/opening-signatures",
+      expect.anything(),
+    );
+  });
+
+  it("supports disabling the endpoint", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const api = new GearboxAPI({ chainIds: [1], openingSignerUrl: null });
+    await expect(
+      api.opportunities.requestOpeningApproval(req),
+    ).rejects.toMatchObject({ name: "OpeningSignerConfigurationError" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not redirect a legacy endpoint configuration to staging", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const api = new GearboxAPI({
+      chainIds: [1],
+      ...{ openingSignerRegistries: [] },
+    });
+    await expect(api.opportunities.requestOpeningApproval(req)).rejects.toThrow(
+      "Replace openingSignerRegistries with openingSignerUrl",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it.each([
     "wrong domain",
     "wrong owner",

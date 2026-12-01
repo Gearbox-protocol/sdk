@@ -22,8 +22,9 @@ import {
   OpeningSignerVerificationError,
 } from "../errors/index.js";
 import { fetchOffchainResponse, readOffchainJson } from "../transport.js";
-import type { OpeningSignerRegistry } from "../types.js";
-import { defaultOpeningSignerRegistries } from "./openingSignerRegistries.js";
+
+const defaultOpeningSignerUrl =
+  "https://signer.gear-dev.dev/opening-signatures";
 
 const types = {
   Mint: [
@@ -36,7 +37,6 @@ const types = {
 
 async function verifyApproval(
   url: string,
-  primary: Address,
   response: OpeningSignerResponse,
   req: RequiredOpeningApproval,
 ): Promise<OpeningApproval> {
@@ -61,10 +61,9 @@ async function verifyApproval(
     nonce !== req.nonce ||
     deadline <= Math.floor(Date.now() / 1000) ||
     digest !== response.digest.toLowerCase() ||
-    response.signatures.length < req.minSignaturesRequired ||
-    !response.signatures.some(s => isAddressEqual(s.signer, primary))
+    response.signatures.length < req.minSignaturesRequired
   )
-    throw new OpeningSignerVerificationError(url, primary);
+    throw new OpeningSignerVerificationError(url);
 
   const signatures = [];
   let previous = 0n;
@@ -93,17 +92,17 @@ async function verifyApproval(
     encodeAbiParameters(openingSignatureParams, [signatures]).toLowerCase() !==
     degenNFTData.toLowerCase()
   )
-    throw new OpeningSignerVerificationError(url, primary);
+    throw new OpeningSignerVerificationError(url);
   return { chainId, degenNFT, signatures, degenNFTData };
 }
 
 export async function collectOpeningApproval(
   req: RequiredOpeningApproval,
-  registries: readonly OpeningSignerRegistry[] = defaultOpeningSignerRegistries,
+  url: string | null = defaultOpeningSignerUrl,
   timeout: number = 30_000,
 ): Promise<OpeningApproval> {
   try {
-    return await requestOpeningApproval(req, registries, timeout);
+    return await requestOpeningApproval(req, url, timeout);
   } catch (error) {
     if (isOpeningSignerFailure(error)) throw error;
     // Keep diagnostic subclasses (including transport causes and schema issues)
@@ -119,28 +118,26 @@ export async function collectOpeningApproval(
 
 async function requestOpeningApproval(
   req: RequiredOpeningApproval,
-  registries: readonly OpeningSignerRegistry[],
+  url: string | null,
   timeout: number,
 ): Promise<OpeningApproval> {
   const { chainId, creditManager, accountOwner } = req;
-  const endpoint = registries
-    .filter(
-      r =>
-        r.chainId === chainId &&
-        isAddressEqual(r.marketConfigurator, req.marketConfigurator),
-    )
-    .flatMap(r => r.signers)
-    .find(s => req.authorizedSigners.some(a => isAddressEqual(a, s.address)));
-  if (!endpoint || req.minSignaturesRequired < 1)
+  if (!url)
     throw new OpeningSignerConfigurationError(
-      "No configured aggregator for this opening policy",
+      "Opening signer URL is not configured",
+    );
+  if (req.minSignaturesRequired < 1)
+    throw new OpeningSignerConfigurationError(
+      "Opening signer threshold must be positive",
     );
 
-  // Keep the stage prefix (including /prod/) for registries using the old route.
-  const route = new URL(endpoint.url);
-  route.pathname = route.pathname.replace(/\/sign\/?$/, "/opening-signatures");
-  const url = route.toString();
-  const res = await fetchOffchainResponse(url, {
+  const endpoint = new URL(url);
+  endpoint.pathname = endpoint.pathname.replace(
+    /\/sign\/?$/,
+    "/opening-signatures",
+  );
+  const aggregateUrl = endpoint.toString();
+  const res = await fetchOffchainResponse(aggregateUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -150,10 +147,11 @@ async function requestOpeningApproval(
     }),
     signal: AbortSignal.timeout(timeout),
   });
-  if (!res.ok) throw await OpeningSignerError.fromResponse(url, res);
+  if (!res.ok) throw await OpeningSignerError.fromResponse(aggregateUrl, res);
   const parsed = openingSignerResponseSchema.safeParse(
-    await readOffchainJson(url, res),
+    await readOffchainJson(aggregateUrl, res),
   );
-  if (!parsed.success) throw new OffchainValidationError(url, parsed.error);
-  return verifyApproval(url, endpoint.address, parsed.data, req);
+  if (!parsed.success)
+    throw new OffchainValidationError(aggregateUrl, parsed.error);
+  return verifyApproval(aggregateUrl, parsed.data, req);
 }

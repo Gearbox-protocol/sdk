@@ -10,12 +10,15 @@ export class OpeningSignerVerificationError extends BaseError {
 
   constructor(
     public readonly url: string,
-    public readonly signer: Address,
+    public readonly signer?: Address,
     cause?: Error,
   ) {
     super("Opening signer response does not match the requested approval.", {
       cause,
-      metaMessages: [`URL: ${url}`, `Expected signer: ${signer}`],
+      metaMessages: [
+        `URL: ${url}`,
+        ...(signer ? [`Expected signer: ${signer}`] : []),
+      ],
     });
   }
 }

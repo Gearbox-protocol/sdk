@@ -2,9 +2,9 @@
 
 Prepare a strategy, loan or empty credit account using the opportunities API. Pass the successful preparation to `sdk.opportunities.execute.buildTx(request)`. For fresh signature-gated openings, the builder reads the facade’s gate, the owner’s next nonce, the ACL and the threshold. Existing-account operations skip signing.
 
-The SDK selects the first endpoint configured for the chain and market configurator whose primary signer holds the on-chain role. It posts exactly `chainId`, `creditManager` and `accountOwner` to the aggregator. It verifies the EIP-712 digest, recovers each signer, checks their authorization, order and threshold, and checks that the encoded bytes agree with the signatures. The facade’s fourth `openCreditAccount` argument is the returned `degenNFTData`. Previously assembled approvals containing just the signature structs remain usable.
+The SDK posts exactly `chainId`, `creditManager` and `accountOwner` to the aggregator. It verifies the EIP-712 digest, recovers each signer, checks their authorization, order and threshold, and checks that the encoded bytes agree with the signatures. The facade’s fourth `openCreditAccount` argument is the returned `degenNFTData`. Previously assembled approvals containing just the signature structs remain usable.
 
-Both onchain and combined mode use the default registry. For custom endpoints, set `offchain.openingSignerRegistries` in combined mode or on a `GearboxAPI` instance. Supply the deployment’s complete aggregate URL and primary signer address. For example, staging uses `https://signer.gear-dev.dev/opening-signatures`. A configured production gateway retains its `/prod/` prefix. Existing URLs ending in `/sign` are migrated to the aggregate route.
+The default aggregate endpoint is `https://signer.gear-dev.dev/opening-signatures`. For another deployment, set `openingSignerUrl` on a `GearboxAPI` instance or `offchain.openingSignerUrl` in combined mode. Pass the full aggregate URL, including any deployment prefix such as `/prod/`. Set the option to `null` to disable requests. Applications migrating from `openingSignerRegistries` should replace it with their deployment’s aggregate URL.
 
 ## Handling failures
 
