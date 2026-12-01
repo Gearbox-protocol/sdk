@@ -20,23 +20,3 @@ Both `execute.buildTx` and `GearboxAPI.opportunities.requestOpeningData` reject 
 | `generic` | Other signing failures, including gateway throttling, unknown or malformed bodies, timeouts, a missing or malformed encoded payload, and threshold errors reported by the signer. |
 
 For an HTTP failure, `error instanceof OpeningSignerError` exposes the HTTP status, original body, problem type, request ID and parsed `retryAfterSeconds` when available. A retry interval can be seconds or an HTTP date. The SDK returns the failure immediately so the caller can show the decision. Transport exceptions retain their diagnostic classes and causes.
-
-## Verify the staging fork
-
-With the signer-degen-nft fork RPC available in `ETHEREUM_RPC_URL`, run the following from the SDK checkout.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm build
-node scripts/verify-opening.mjs
-```
-
-The script imports the built public SDK, attaches to the fork as chain ID 1, prepares an empty mF-ONE account for the screened Anvil #5 borrower, builds the transaction and simulates it with `eth_call`. Override `CREDIT_MANAGER` and `ACCOUNT_OWNER` to check another market or wallet. It asserts one signer POST, compares the response bytes with the decoded facade argument, and simulates each signature alone to check threshold enforcement.
-
-To reproduce the mGLOBAL check with the fork’s greenlisted test wallet, run the verifier with these overrides.
-
-```sh
-CREDIT_MANAGER=0x24cCb70bCd6B5962F99eF84FC201a9D2143B9DDd \
-ACCOUNT_OWNER=0xfAA7744b9Ed973290A36eE815b5AcC76856583a0 \
-node scripts/verify-opening.mjs
-```
