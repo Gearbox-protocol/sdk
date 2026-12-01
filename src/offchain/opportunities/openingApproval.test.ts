@@ -1,217 +1,248 @@
-import { type Address, hashTypedData } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  OpeningSignerResponse,
-  RequiredOpeningApproval,
-} from "../../model/openingApproval.js";
+import type { OpeningSignaturesRequest } from "../../model/openingApproval.js";
 import {
+  genericOpeningSignerFailure,
+  isOpeningSignerFailure,
   OffchainInvalidJsonError,
   OffchainRequestFailedError,
-  OffchainStatusError,
   OffchainValidationError,
-  OpeningSignerDeniedError,
-  OpeningSignerError,
-  OpeningSignerQuorumError,
-  OpeningSignerRequestError,
-  OpeningSignerRetryableError,
-  OpeningSignerServiceError,
-  OpeningSignerVerificationError,
 } from "../errors/index.js";
-import { OffchainOpportunities } from "./OffchainOpportunities.js";
+import { GearboxAPI } from "../GearboxAPI.js";
 
-const accounts = [1, 2].map(i =>
-  privateKeyToAccount(
-    i === 1 ? `0x${"01".repeat(32)}` : `0x${"02".repeat(32)}`,
-  ),
-);
-const cm: Address = "0x1111111111111111111111111111111111111111";
-const owner: Address = "0x2222222222222222222222222222222222222222";
-const nft: Address = "0x3333333333333333333333333333333333333333";
-const req: RequiredOpeningApproval = {
-  status: "signaturesRequired",
+const req: OpeningSignaturesRequest = {
   chainId: 1,
-  marketConfigurator: cm,
-  creditManager: cm,
-  accountOwner: owner,
-  degenNFT: nft,
-  nonce: 1,
-  minSignaturesRequired: 1,
-  authorizedSigners: accounts.map(a => a.address),
+  creditManager: "0x1111111111111111111111111111111111111111",
+  accountOwner: "0x2222222222222222222222222222222222222222",
 };
-const client = new OffchainOpportunities({
+const url = "https://signer.example/prod/opening-signatures";
+const client = new GearboxAPI({
   chainIds: [1],
-  openingSignerRegistries: [
-    {
-      chainId: 1,
-      marketConfigurator: cm,
-      signers: accounts.map((a, i) => ({
-        address: a.address,
-        url: `https://signer${i}.example/sign`,
-      })),
-    },
-  ],
-});
-const single = { ...req, authorizedSigners: [accounts[0].address] };
-async function response(
-  i: number,
-  deadline: number = Math.floor(Date.now() / 1000) + 900,
-): Promise<OpeningSignerResponse> {
-  const message = {
-    creditManager: cm,
-    accountOwner: owner,
-    deadline,
-    nonce: 1,
-  };
-  const data = {
-    domain: {
-      chainId: 1,
-      name: "SignatureDegenNFT",
-      version: "3_10",
-      verifyingContract: nft,
-    },
-    types: {
-      Mint: [
-        { name: "creditManager", type: "address" },
-        { name: "accountOwner", type: "address" },
-        { name: "deadline", type: "uint32" },
-        { name: "nonce", type: "uint32" },
-      ],
-    },
-    primaryType: "Mint",
-    message,
-  } as const;
-  return {
-    ...message,
-    degenNFT: nft,
-    signer: accounts[i].address,
-    digest: hashTypedData(data),
-    signature: await accounts[i].signTypedData(data),
-  };
-}
+  openingSignerUrl: "https://signer.example/prod/sign",
+}).opportunities;
+const payload = { degenNFTData: "0x1234" };
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-describe("opening signer", () => {
-  it("retains the cause of network failures", async () => {
-    const cause = new TypeError("connection closed");
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(cause);
-    const failure = expect(client.requestOpeningApproval(single)).rejects;
-    await failure.toBeInstanceOf(OffchainRequestFailedError);
-    await failure.toMatchObject({ url: "https://signer0.example/sign", cause });
+describe("aggregate opening data", () => {
+  it("requests one aggregate and returns the facade bytes", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(payload));
+    const data = await client.requestOpeningData(req);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(req);
+    expect(data).toBe(payload.degenNFTData);
   });
-  it.each([
-    ["invalid JSON", "not JSON", OffchainInvalidJsonError],
-    ["invalid response fields", "{}", OffchainValidationError],
-  ] as const)("classifies %s", async (_label, body, error) => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(body));
-    await expect(client.requestOpeningApproval(single)).rejects.toBeInstanceOf(
-      error,
+  it("uses staging by default", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(payload));
+    await new GearboxAPI({
+      chainIds: [1],
+    }).opportunities.requestOpeningData(req);
+    expect(fetch).toHaveBeenCalledWith(
+      "https://signer.gear-dev.dev/opening-signatures",
+      expect.anything(),
     );
   });
 
-  it.each([60, 180, undefined])(
-    "retries 503 after %s seconds or the fallback delay",
-    async seconds => {
-      vi.useFakeTimers();
-      const ok = await response(0);
-      const fetch = vi
-        .spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(
-          new Response("Screening unavailable", {
-            status: 503,
-            headers: seconds ? { "Retry-After": String(seconds) } : {},
-          }),
-        )
-        .mockResolvedValueOnce(Response.json(ok));
-      const approval = client.requestOpeningApproval(single);
-      await vi.advanceTimersByTimeAsync((seconds ?? 1) * 1000 - 1);
+  it("supports disabling the endpoint", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const api = new GearboxAPI({ chainIds: [1], openingSignerUrl: null });
+    await expect(
+      api.opportunities.requestOpeningData(req),
+    ).rejects.toMatchObject({ name: "OpeningSignerConfigurationError" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not redirect a legacy endpoint configuration to staging", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const api = new GearboxAPI({
+      chainIds: [1],
+      ...{ openingSignerRegistries: [] },
+    });
+    await expect(api.opportunities.requestOpeningData(req)).rejects.toThrow(
+      "Replace openingSignerRegistries with openingSignerUrl",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new TypeError("connection closed"),
+    new DOMException("Timed out", "TimeoutError"),
+  ])("retains network/timeout causes", async cause => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(cause);
+    const failure = expect(client.requestOpeningData(req)).rejects;
+    await failure.toBeInstanceOf(OffchainRequestFailedError);
+    await failure.toMatchObject({ ...genericOpeningSignerFailure, url, cause });
+    await failure.toSatisfy(isOpeningSignerFailure);
+  });
+  it.each([
+    ["not JSON", OffchainInvalidJsonError],
+    ["{}", OffchainValidationError],
+  ] as const)("validates 2xx body %s", async (body, error) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(body));
+    const failure = expect(client.requestOpeningData(req)).rejects;
+    await failure.toBeInstanceOf(error);
+    await failure.toMatchObject(genericOpeningSignerFailure);
+  });
+  it("preserves an unreadable 2xx body cause", async () => {
+    const cause = new Error("read interrupted");
+    const result = new Response();
+    vi.spyOn(result, "json").mockRejectedValue(cause);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(result);
+    await expect(client.requestOpeningData(req)).rejects.toMatchObject({
+      ...genericOpeningSignerFailure,
+      cause,
+    });
+  });
+  it.each([
+    [
+      "opening-denied",
+      500,
+      "denied",
+      "Credit account opening denied",
+      /did not pass the compliance screening/,
+    ],
+    [
+      "daily-opening-limit",
+      429,
+      "marketPaused",
+      "Opening new accounts in this market is paused",
+      /Try again later in 3 minutes\./,
+    ],
+    [
+      "recent-inflow",
+      409,
+      "securityCheck",
+      "Security check in progress",
+      /recently received funds.*in about 3 minutes/i,
+    ],
+    [
+      "aml-score-pending",
+      409,
+      "securityCheck",
+      "Security check in progress",
+      /screening is pending/i,
+    ],
+    [
+      "screening-deferred",
+      409,
+      "securityCheck",
+      "Security check in progress",
+      /screening is pending/i,
+    ],
+    ["request-rate-limited", 429, "generic", undefined, undefined],
+    ["unknown-peer-error", 451, "generic", undefined, undefined],
+  ] as const)(
+    "maps %s by problem type across media types and statuses",
+    async (suffix, status, kind, title, description) => {
+      const problemType = `urn:gearbox:signer:${suffix}`;
+      const body = JSON.stringify({
+        type: problemType,
+        requestId: "source-id",
+        detail: "source diagnostic",
+        extension: 42,
+      });
+      const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(body, {
+          status,
+          headers: { "Content-Type": "text/plain", "Retry-After": "180" },
+        }),
+      );
+      const failure = expect(client.requestOpeningData(req)).rejects;
+      await failure.toMatchObject({
+        kind,
+        status,
+        problemType,
+        requestId: "source-id",
+        retryAfterSeconds: 180,
+        body,
+        details: "source diagnostic",
+      });
+      if (title)
+        await failure.toMatchObject({
+          title,
+          description: expect.stringMatching(description),
+        });
       expect(fetch).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(1);
-      expect((await approval).signatures[0].signature).toBe(ok.signature);
-      expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
-        chainId: 1,
-        creditManager: cm,
-        accountOwner: owner,
+    },
+  );
+  it.each(["recent-inflow", "daily-opening-limit", "aml-score-pending"])(
+    "does not invent a delay for %s",
+    async type => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json(
+          { type: `urn:gearbox:signer:${type}` },
+          { status: 409, headers: { "retry-after": "-1" } },
+        ),
+      );
+      await expect(client.requestOpeningData(req)).rejects.toMatchObject({
+        retryAfterSeconds: undefined,
+        description: expect.stringMatching(/try again later/i),
       });
     },
   );
   it.each([
-    [400, OpeningSignerRequestError],
-    [422, OpeningSignerRequestError],
-    [429, OpeningSignerRetryableError],
-    [451, OpeningSignerDeniedError],
-    [500, OpeningSignerServiceError],
-    [502, OpeningSignerServiceError],
+    [178, "3 minutes"],
+    [1, "1 minute"],
+    [0, "0 minutes"],
   ] as const)(
-    "preserves terminal HTTP %s and its text",
-    async (status, errorType) => {
-      const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response("diagnostic", {
+    "rounds %s seconds up for recent-inflow copy",
+    async (seconds, duration) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json(
+          { type: "urn:gearbox:signer:recent-inflow" },
+          {
+            status: 409,
+            headers: {
+              "Retry-After": new Date(
+                Date.now() + seconds * 1000,
+              ).toUTCString(),
+            },
+          },
+        ),
+      );
+      await expect(client.requestOpeningData(req)).rejects.toMatchObject({
+        kind: "securityCheck",
+        retryAfterSeconds: seconds,
+        description: `Your wallet recently received funds. Please try again in about ${duration}.`,
+      });
+    },
+  );
+  it.each([
+    [500, "diagnostic", "text/plain"],
+    [503, "{broken", "application/json"],
+    [418, "", "text/html"],
+  ] as const)(
+    "preserves arbitrary peer response %s",
+    async (status, body, mediaType) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(body, {
           status,
-          headers: { "Retry-After": "300" },
+          headers: {
+            "Content-Type": mediaType,
+            "Retry-After": "Fri, 02 Jan 2026 00:01:00 GMT",
+            "x-request-id": "gateway-id",
+          },
         }),
       );
-      const failure = expect(client.requestOpeningApproval(single)).rejects;
-      await failure.toBeInstanceOf(OffchainStatusError);
-      await failure.toBeInstanceOf(OpeningSignerError);
-      await failure.toBeInstanceOf(errorType);
-      await failure.toMatchObject({
-        url: "https://signer0.example/sign",
+      await expect(client.requestOpeningData(req)).rejects.toMatchObject({
+        ...genericOpeningSignerFailure,
+        body,
         status,
-        details: "diagnostic",
-        retryAfterSeconds: 300,
+        requestId: "gateway-id",
+        retryAfterSeconds: 60,
       });
-      expect(fetch).toHaveBeenCalledTimes(1);
     },
   );
-  it("stops after the second unavailable response", async () => {
-    vi.useFakeTimers();
-    const fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(
-        async () => new Response("Chain unavailable", { status: 503 }),
-      );
-    const failure = expect(client.requestOpeningApproval(single)).rejects;
-    const check = failure.toBeInstanceOf(OpeningSignerRetryableError);
-    await vi.advanceTimersByTimeAsync(1000);
-    await check;
-    await failure.toMatchObject({ status: 503 });
-    expect(fetch).toHaveBeenCalledTimes(2);
-  });
-  it.each([true, false])(
-    "collects a sorted quorum only for matching deadlines (%s)",
-    async match => {
-      const deadline = Math.floor(Date.now() / 1000) + 900;
-      const r = await Promise.all([
-        response(0, deadline),
-        response(1, deadline + (match ? 0 : 1)),
-      ]);
-      vi.spyOn(globalThis, "fetch").mockImplementation(async url =>
-        Response.json(r[String(url).includes("signer0") ? 0 : 1]),
-      );
-      const p = client.requestOpeningApproval({
-        ...req,
-        minSignaturesRequired: 2,
-      });
-      if (!match) {
-        await expect(p).rejects.toBeInstanceOf(OpeningSignerQuorumError);
-        return;
-      }
-      expect((await p).signatures.map(s => s.signature)).toEqual(
-        r
-          .sort((a, b) => (BigInt(a.signer) < BigInt(b.signer) ? -1 : 1))
-          .map(x => x.signature),
-      );
-    },
-  );
-  it("rejects a response signed for another domain", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ ...(await response(0)), degenNFT: cm }),
-    );
-    await expect(client.requestOpeningApproval(single)).rejects.toBeInstanceOf(
-      OpeningSignerVerificationError,
-    );
-  });
 });

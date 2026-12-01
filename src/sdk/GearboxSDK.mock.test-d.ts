@@ -73,7 +73,7 @@ const mockSDK = {
       isMGLOBALInvestmentWindowOpen: notImplemented,
     },
     offchain: {
-      requestOpeningApproval: notImplemented,
+      requestOpeningData: notImplemented,
       list: notImplemented,
       getPool: notImplemented,
       getStrategy: notImplemented,

@@ -1,28 +1,22 @@
 # Signature-gated account opening
 
-## Implementation plan and SDK flow
+Prepare a strategy, loan or empty credit account using the opportunities API. Pass the successful preparation to `sdk.opportunities.execute.buildTx(request)`. For a fresh opening, the builder reads the facade’s current gate and checks its contract type. A signature gate requires a compatible direct facade. Existing-account operations skip signing.
 
-1. Prepare the strategy, loan, or empty account using the existing opportunities API. For a strategy or loan that reuses a credit account, build the ordinary multicall.
-2. Pass the prepared request to `sdk.opportunities.execute.buildTx(request)`. For a fresh opening, the builder checks the gate. For a signature-gated market, it reads the owner’s next nonce, calls the configured offchain signers and attaches their approval. Both onchain and combined mode use the SDK’s default signer registry. In onchain mode the builder contacts eligible signer URLs directly. Set `offchain.openingSignerRegistries` to replace it. An explicit `openingApproval` can also be passed to the builder.
-3. Simulate and send the returned opening transaction from the owner wallet.
+For a signature gate, the SDK posts exactly `chainId`, `creditManager` and `accountOwner` to the aggregator. It accepts a successful JSON response with a nonempty, byte-aligned hex `degenNFTData` and passes those bytes unchanged as the fourth argument to `openCreditAccount`. The contract verifies the nonce, deadline and signatures during simulation or execution.
 
-The client posts exactly `chainId`, `creditManager`, and `accountOwner` to each eligible signer. Each service independently selects the deadline. A quorum requires identical EIP-712 digests and distinct authorized signers. For thresholds above one, endpoints must coordinate deadlines to guarantee a quorum. The SDK checks response fields, recomputes the digest, recovers the signer, and orders signatures by address.
+Custom signers implement `requestOpeningData({ chainId, creditManager, accountOwner })` and return the encoded hex payload. Callers with an existing `openingApproval` can still supply it explicitly.
 
-The first 503 is retried once per signer, respecting Retry-After seconds, including the screening delays of 60 and 180 seconds. Without a usable header, the wait is one second. An advertised delay above 300 seconds surfaces to the caller. Other HTTP errors surface their status, body, and Retry-After. A second 503 surfaces the signer’s error.
+The default aggregate endpoint is `https://signer.gear-dev.dev/opening-signatures`. For another deployment, set `openingSignerUrl` on a `GearboxAPI` instance or `offchain.openingSignerUrl` in combined mode. Pass the full aggregate URL, including any deployment prefix such as `/prod/`. Set the option to `null` to disable requests. Applications migrating from `openingSignerRegistries` should replace it with their deployment’s aggregate URL.
 
 ## Handling failures
 
-Preparation returns an `SDKReturn`. A failed `execute.buildTx()` rejects its promise. Import signer errors from `@gearbox-protocol/sdk/offchain` and branch with `instanceof`.
+Both `execute.buildTx` and `GearboxAPI.opportunities.requestOpeningData` reject on signing failure. Import `isOpeningSignerFailure` from `@gearbox-protocol/sdk/offchain`. After narrowing with this guard, use `error.kind` for branching and `error.title` and `error.description` for display.
 
-| Error | App handling |
-|---|---|
-| `OpeningSignerDeniedError` | Show the screening denial (451) and stop. |
-| `OpeningSignerRetryableError` | Offer a later retry for rate limiting (429) or temporary unavailability (503). Respect `retryAfterSeconds` when present. |
-| `OpeningSignerRequestError` | Check the input or market configuration for other 4xx responses, including 400 and 422. |
-| `OpeningSignerServiceError` | Report an unexpected signer or gateway response, including 500 and 502. |
+| Kind | Trigger |
+| --- | --- |
+| `denied` | The signer reports `opening-denied`. |
+| `marketPaused` | The signer reports `daily-opening-limit` for this wallet and credit manager. |
+| `securityCheck` | Recent inflow, AML score pending or deferred screening. The description identifies recent funds only for `recent-inflow`. |
+| `generic` | Other signing failures, including gateway throttling, unknown or malformed bodies, timeouts, a missing or malformed encoded payload, and threshold errors reported by the signer. |
 
-All four extend `OpeningSignerError`. `status` is the HTTP code, `details` carries the service diagnostic, and `retryAfterSeconds` carries the server’s delay. It also matches `OffchainStatusError` and `OffchainTransportError`. Network, JSON and schema failures use the standard offchain exceptions. When several signers cannot form a quorum, `OpeningSignerQuorumError.errors` contains the individual failures.
-
-## Testnet
-
-The default registry currently contains the development signer at `https://signer.gear-dev.dev/sign`. This service supports the signer-degen-nft fork, which reports chain ID 1.
+For an HTTP failure, `error instanceof OpeningSignerError` exposes the HTTP status, original body, problem type, request ID and parsed `retryAfterSeconds` when available. A retry interval can be seconds or an HTTP date. The SDK returns the failure immediately so the caller can show the decision. Transport exceptions retain their diagnostic classes and causes.

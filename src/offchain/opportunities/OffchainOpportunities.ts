@@ -1,9 +1,7 @@
+import type { Hex } from "viem";
 import { z } from "zod/v4";
 import type { ChartBundle, ChartRange } from "../../model/charts.js";
-import type {
-  OpeningApproval,
-  RequiredOpeningApproval,
-} from "../../model/openingApproval.js";
+import type { OpeningSignaturesRequest } from "../../model/openingApproval.js";
 import type {
   Opportunity,
   OpportunityFilter,
@@ -25,7 +23,7 @@ import type { DataResponse } from "../../model/response.js";
 import { AbstractOffchainNamespace } from "../AbstractOffchainNamespace.js";
 import { OpeningSignerConfigurationError } from "../errors/index.js";
 import type { GearboxAPIOptions } from "../types.js";
-import { collectOpeningApproval } from "./openingApproval.js";
+import { requestOpeningData } from "./openingApproval.js";
 import type {
   IOffchainOpportunities,
   OpportunityChartMetricFor,
@@ -42,16 +40,25 @@ export class OffchainOpportunities
 
   readonly #options: GearboxAPIOptions;
 
-  public async requestOpeningApproval(
-    requirement: RequiredOpeningApproval,
-  ): Promise<OpeningApproval> {
-    if (!this.#options.chainIds.some(id => id === requirement.chainId))
+  public async requestOpeningData(
+    request: OpeningSignaturesRequest,
+  ): Promise<Hex> {
+    if (!this.#options.chainIds.some(id => id === request.chainId))
       throw new OpeningSignerConfigurationError(
         "Opening signer chain is not configured",
       );
-    return collectOpeningApproval(
-      requirement,
-      this.#options.openingSignerRegistries,
+    // Older JS clients may still supply a production registry or an empty
+    // registry to disable signing. Never silently route those requests to staging.
+    if (
+      this.#options.openingSignerUrl === undefined &&
+      "openingSignerRegistries" in this.#options
+    )
+      throw new OpeningSignerConfigurationError(
+        "Replace openingSignerRegistries with openingSignerUrl (or null to disable signing)",
+      );
+    return requestOpeningData(
+      request,
+      this.#options.openingSignerUrl,
       this.#options.timeout,
     );
   }

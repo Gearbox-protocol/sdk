@@ -5,10 +5,7 @@ import { iBaseRewardPoolAbi } from "../../abi/iBaseRewardPool.js";
 import { ierc4626AdapterAbi } from "../../abi/ierc4626Adapter.js";
 import { openingSignatureParams } from "../../abi/signatureDegenNFT.js";
 import type { RWAOpenAccountRequirements } from "../../model/index.js";
-import type {
-  OpeningApproval,
-  OpeningApprovalRequirement,
-} from "../../model/openingApproval.js";
+import type { OpeningApproval } from "../../model/openingApproval.js";
 import type {
   Asset,
   CreditAccountData,
@@ -43,7 +40,7 @@ import {
   extractQuotaTokens,
   mergePriceUpdates,
 } from "./multicall-utils.js";
-import { openingApprovalRequirement } from "./openingApproval.js";
+import { readOpeningGate } from "./openingApproval.js";
 import type {
   AssembleCaOperationsProps,
   AssembleClaimDelayedCallsProps,
@@ -286,25 +283,18 @@ export class CreditAccountsServiceV310
     return nft?.getOpenAccountRequirements(borrower, props);
   }
 
-  /**
-   * {@inheritDoc ICreditAccountsService.getOpeningApprovalRequirement}
-   **/
-  public getOpeningApprovalRequirement(
-    creditManager: Address,
-    accountOwner: Address,
-  ): Promise<OpeningApprovalRequirement> {
-    return openingApprovalRequirement(this.sdk, creditManager, accountOwner);
-  }
-
-  #validateApproval(
+  async #validateApproval(
     approval: OpeningApproval,
     cm: Address,
     owner: Address,
-  ): void {
+  ): Promise<void> {
     const facade = this.sdk.marketRegister.findCreditManager(cm).creditFacade;
     if (
       approval.chainId !== this.sdk.chainId ||
-      !isAddressEqual(facade.degenNFT, approval.degenNFT) ||
+      !isAddressEqual(
+        await readOpeningGate(this.sdk, facade.address),
+        approval.degenNFT,
+      ) ||
       !approval.signatures.length ||
       approval.signatures.some(
         s =>
@@ -340,16 +330,28 @@ export class CreditAccountsServiceV310
       rwaOptions,
     } = props;
     const cmSuite = this.sdk.marketRegister.findCreditManager(creditManager);
-    let degenNFTData: Hex | undefined;
+    let { degenNFTData } = props;
+    if (
+      (props.openingApproval || degenNFTData !== undefined) &&
+      reopenCreditAccount
+    )
+      throw new InvalidOpeningApprovalError(
+        "Cannot attach an opening approval to a reopen",
+      );
     if (props.openingApproval) {
-      if (reopenCreditAccount)
+      if (degenNFTData !== undefined)
         throw new InvalidOpeningApprovalError(
-          "Cannot attach an opening approval to a reopen",
+          "Supply either openingApproval or degenNFTData",
         );
-      this.#validateApproval(props.openingApproval, creditManager, to);
-      degenNFTData = encodeAbiParameters(openingSignatureParams, [
+      await this.#validateApproval(props.openingApproval, creditManager, to);
+      const encoded = encodeAbiParameters(openingSignatureParams, [
         props.openingApproval.signatures,
       ]);
+      degenNFTData = props.openingApproval.degenNFTData ?? encoded;
+      if (degenNFTData.toLowerCase() !== encoded.toLowerCase())
+        throw new InvalidOpeningApprovalError(
+          "Encoded opening approval does not match signatures",
+        );
     }
     const cm = cmSuite.creditManager;
     let tokenToWithdraw: Address | undefined;

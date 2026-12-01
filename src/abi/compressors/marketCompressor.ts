@@ -1,3 +1,5 @@
+import { withDegenNFTParams } from "./degenNFTParams.js";
+
 export const marketCompressorAbi = [
   {
     type: "constructor",
@@ -2448,3 +2450,5 @@ export const marketCompressorAbi = [
     stateMutability: "view",
   },
 ] as const;
+
+export const marketCompressorV311Abi = withDegenNFTParams(marketCompressorAbi);

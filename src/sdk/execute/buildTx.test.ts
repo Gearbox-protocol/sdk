@@ -1,12 +1,23 @@
-import type { Address } from "viem";
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import {
+  type Address,
+  custom,
+  decodeFunctionData,
+  getAddress,
+  type Hex,
+  stringToHex,
+  zeroAddress,
+} from "viem";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { openWithDataAbi } from "../../abi/signatureDegenNFT.js";
 import type {
   Curator,
   SDKResult,
   TokenAmount,
   UnderlyingToken,
 } from "../../model/index.js";
-import type { OnchainSDK, RawTx } from "../../onchain/index.js";
+import { GearboxAPI } from "../../offchain/GearboxAPI.js";
+import { json_parse, OnchainSDK, type RawTx } from "../../onchain/index.js";
 import type {
   BorrowResult,
   EmptyCreditAccountResult,
@@ -85,6 +96,16 @@ function mockChain(overrides?: {
   };
   const account = { creditAccount: CREDIT_ACCOUNT, tokens: [] };
   const sdk = {
+    marketRegister: {
+      findCreditManager: () => ({
+        creditFacade: { address: POOL, version: 311 },
+      }),
+    },
+    client: {
+      readContract: vi.fn(
+        async (_params: { functionName: string }): Promise<Hex> => zeroAddress,
+      ),
+    },
     pools: {
       getDepositMetadata: vi.fn(() => DEPOSIT_META),
       getWithdrawalMetadata: vi.fn(() => WITHDRAW_META),
@@ -96,9 +117,6 @@ function mockChain(overrides?: {
       removeLiquidity: vi.fn(() => ({ tx: txs.withdraw, calls: [CALL] })),
     },
     accounts: {
-      getOpeningApprovalRequirement: vi.fn(async () => ({
-        status: "notRequired",
-      })),
       openCA: vi.fn(async () => txs.open),
       getCreditAccountData: vi.fn(async () =>
         "account" in (overrides ?? {}) ? overrides?.account : account,
@@ -559,7 +577,7 @@ describe("buildTx — borrow", () => {
       ethAmount: 0n,
     });
 
-    expect(sdk.accounts.getOpeningApprovalRequirement).not.toHaveBeenCalled();
+    expect(sdk.client.readContract).not.toHaveBeenCalled();
     expect(sdk.accounts.openCA).toHaveBeenCalledWith(
       expect.objectContaining({ reopenCreditAccount: CREDIT_ACCOUNT }),
     );
@@ -569,30 +587,165 @@ describe("buildTx — borrow", () => {
 describe("buildTx — openEmpty", () => {
   const sim: SDKResult<EmptyCreditAccountResult> = { ok: true, data: AT };
 
-  it("fetches an inline approval during the build", async () => {
-    const { sdk } = mockChain();
-    const gate = { status: "signaturesRequired" };
-    sdk.accounts.getOpeningApprovalRequirement.mockResolvedValue(gate);
+  const openingRequest = {
+    kind: "openEmpty",
+    chainId: CHAIN_ID,
+    creditManager: CREDIT_MANAGER,
+    wallet: WALLET,
+    sim,
+  } as const;
+  function gatedChain() {
+    const chain = mockChain();
+    chain.sdk.client.readContract
+      .mockResolvedValueOnce(POOL)
+      .mockResolvedValueOnce(stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 }));
+    return chain;
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["no gate", zeroAddress],
+    ["a non-signature NFT", POOL],
+  ] as const)(
+    "builds without a signer when the facade has %s",
+    async (_label, gate) => {
+      const { sdk, txs } = mockChain();
+      sdk.client.readContract.mockResolvedValueOnce(gate);
+      if (gate !== zeroAddress)
+        sdk.client.readContract.mockResolvedValueOnce(
+          stringToHex("DEGEN_NFT::MIDAS", { size: 32 }),
+        );
+      const signer = new GearboxAPI({
+        chainIds: [CHAIN_ID],
+        openingSignerUrl: null,
+      }).opportunities;
+      const signing = vi.spyOn(signer, "requestOpeningData");
+      const execute = new ExecuteApi(
+        () => sdk as unknown as OnchainSDK,
+        signer,
+      );
+      await expect(execute.buildTx(openingRequest)).resolves.toBe(txs.open);
+      expect(signing).not.toHaveBeenCalled();
+      expect(sdk.accounts.openCA).toHaveBeenCalledWith(
+        expect.not.objectContaining({ degenNFTData: expect.anything() }),
+      );
+    },
+  );
+
+  it.each(["default", "configured"])(
+    "forwards the opaque payload from the %s signer after only the two gate reads",
+    async mode => {
+      const sdk = new OnchainSDK("Mainnet", {
+        transport: custom({
+          request: async () => {
+            throw new Error("Unexpected RPC read");
+          },
+        }),
+      });
+      const snapshot = json_parse(
+        readFileSync(
+          new URL(
+            "../../onchain/preview/__fixtures__/Mainnet-25452438-open-credit-account.json",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      );
+      const suite = snapshot.markets[0].creditManagers[0];
+      suite.creditFacade.baseParams.version = 311n;
+      const creditManager = suite.creditManager.baseParams.addr;
+      sdk.hydrate(snapshot);
+      const reads = vi
+        .spyOn(sdk.client, "readContract")
+        .mockResolvedValueOnce(POOL)
+        .mockResolvedValueOnce(
+          stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 }),
+        );
+      const customUrl = "https://example.test/prod/opening-signatures";
+      const signer =
+        mode === "configured"
+          ? new GearboxAPI({ chainIds: [1], openingSignerUrl: customUrl })
+              .opportunities
+          : undefined;
+      const execute = new ExecuteApi(() => sdk, signer);
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(Response.json({ degenNFTData: "0xBeEf" }));
+      const tx = await execute.buildTx({ ...openingRequest, creditManager });
+      expect(reads.mock.calls.map(([p]) => p.functionName)).toEqual([
+        "degenNFT",
+        "contractType",
+      ]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith(
+        mode === "configured"
+          ? customUrl
+          : "https://signer.gear-dev.dev/opening-signatures",
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+        chainId: 1,
+        creditManager: getAddress(creditManager),
+        accountOwner: getAddress(WALLET),
+      });
+      const { args } = decodeFunctionData({
+        abi: openWithDataAbi,
+        data: tx.callData,
+      });
+      expect(tx.to.toLowerCase()).toBe(
+        suite.creditFacade.baseParams.addr.toLowerCase(),
+      );
+      expect(args[3].toLowerCase()).toBe("0xbeef");
+    },
+  );
+
+  it.each([
+    [451, "opening-denied", "denied"],
+    [429, "daily-opening-limit", "marketPaused"],
+    [409, "recent-inflow", "securityCheck"],
+    [500, "internal-error", "generic"],
+  ] as const)(
+    "propagates %s signer failures during build",
+    async (status, type, kind) => {
+      const { sdk, execute } = gatedChain();
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json(
+          { type: `urn:gearbox:signer:${type}`, requestId: "signer-id" },
+          { status, headers: { "Retry-After": "120" } },
+        ),
+      );
+      await expect(execute.buildTx(openingRequest)).rejects.toMatchObject({
+        kind,
+        status,
+        requestId: "signer-id",
+        retryAfterSeconds: 120,
+      });
+      expect(sdk.accounts.openCA).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([undefined, null, "", "0x", "0xf", "0xgg", 123])(
+    "rejects malformed degenNFTData %s",
+    async degenNFTData => {
+      const { sdk, execute } = gatedChain();
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({ degenNFTData }),
+      );
+      await expect(execute.buildTx(openingRequest)).rejects.toMatchObject({
+        kind: "generic",
+        name: "OffchainValidationError",
+      });
+      expect(sdk.accounts.openCA).not.toHaveBeenCalled();
+    },
+  );
+  it("passes explicitly supplied approvals directly to openCA", async () => {
+    const { sdk, execute } = mockChain();
     const approval = { chainId: CHAIN_ID, degenNFT: POOL, signatures: [] };
-    const requestOpeningApproval = vi.fn().mockResolvedValue(approval);
-    const execute = new ExecuteApi(() => sdk as unknown as OnchainSDK, {
-      requestOpeningApproval,
-    });
-    const request = {
-      kind: "openEmpty",
-      chainId: CHAIN_ID,
-      creditManager: CREDIT_MANAGER,
-      wallet: WALLET,
-      sim,
-    } as const;
-    await execute.buildTx(request);
-    expect(requestOpeningApproval).toHaveBeenCalledWith(gate);
+    await execute.buildTx({ ...openingRequest, openingApproval: approval });
+    expect(sdk.client.readContract).not.toHaveBeenCalled();
     expect(sdk.accounts.openCA).toHaveBeenCalledWith(
       expect.objectContaining({ openingApproval: approval }),
     );
-    await execute.buildTx({ ...request, openingApproval: approval });
-    expect(requestOpeningApproval).toHaveBeenCalledTimes(1);
-    expect(sdk.accounts.getOpeningApprovalRequirement).toHaveBeenCalledTimes(1);
   });
 
   it("opens on nothing: no collateral, no debt, no path, no quota", async () => {
