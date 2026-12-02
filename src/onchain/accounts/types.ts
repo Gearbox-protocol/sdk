@@ -1,9 +1,10 @@
-import type { Address } from "viem";
+import type { Address, Hex } from "viem";
 import type {
   DelayedIntent,
   RWAOpenAccountRequirements,
   RWAOperationArgs,
 } from "../../model/index.js";
+import type { OpeningApproval } from "../../model/openingApproval.js";
 import type {
   Asset,
   Construct,
@@ -178,6 +179,9 @@ export interface ClaimFarmRewardsProps extends PrepareUpdateQuotasProps {
 }
 
 export interface OpenCAProps extends PrepareUpdateQuotasProps {
+  openingApproval?: OpeningApproval;
+  /** Encoded gate payload for a fresh facade opening. */
+  degenNFTData?: Hex;
   /**
    * Native token amount to attach to tx
    */

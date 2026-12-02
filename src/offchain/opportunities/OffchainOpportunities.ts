@@ -1,5 +1,7 @@
+import type { Hex } from "viem";
 import { z } from "zod/v4";
 import type { ChartBundle, ChartRange } from "../../model/charts.js";
+import type { OpeningSignaturesRequest } from "../../model/openingApproval.js";
 import type {
   Opportunity,
   OpportunityFilter,
@@ -19,7 +21,9 @@ import {
 } from "../../model/opportunities.schema.js";
 import type { DataResponse } from "../../model/response.js";
 import { AbstractOffchainNamespace } from "../AbstractOffchainNamespace.js";
+import { OpeningSignerConfigurationError } from "../errors/index.js";
 import type { GearboxAPIOptions } from "../types.js";
+import { requestOpeningData } from "./openingApproval.js";
 import type {
   IOffchainOpportunities,
   OpportunityChartMetricFor,
@@ -34,8 +38,34 @@ export class OffchainOpportunities
 {
   readonly #root = "/v2/opportunities";
 
+  readonly #options: GearboxAPIOptions;
+
+  public async requestOpeningData(
+    request: OpeningSignaturesRequest,
+  ): Promise<Hex> {
+    if (!this.#options.chainIds.some(id => id === request.chainId))
+      throw new OpeningSignerConfigurationError(
+        "Opening signer chain is not configured",
+      );
+    // Older JS clients may still supply a registry or use an empty registry to
+    // disable signing. Require explicit migration before using the default signer.
+    if (
+      this.#options.openingSignerUrl === undefined &&
+      "openingSignerRegistries" in this.#options
+    )
+      throw new OpeningSignerConfigurationError(
+        "Replace openingSignerRegistries with openingSignerUrl (or null to disable signing)",
+      );
+    return requestOpeningData(
+      request,
+      this.#options.openingSignerUrl,
+      this.#options.timeout,
+    );
+  }
+
   constructor(options: GearboxAPIOptions) {
     super("OffchainOpportunities", options);
+    this.#options = options;
   }
 
   /**

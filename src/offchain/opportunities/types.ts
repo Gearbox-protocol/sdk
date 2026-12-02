@@ -1,9 +1,11 @@
+import type { Hex } from "viem";
 import type {
   ChartBundle,
   ChartRange,
   PoolOpportunityChartMetric,
   StrategyOpportunityChartMetric,
 } from "../../model/charts.js";
+import type { OpeningSignaturesRequest } from "../../model/openingApproval.js";
 import type {
   Opportunity,
   OpportunityFilter,
@@ -25,6 +27,7 @@ export type OpportunityChartMetricFor<K extends OpportunityKey> = {
  * Backend counterpart of the `opportunities` namespace.
  **/
 export interface IOffchainOpportunities {
+  requestOpeningData(request: OpeningSignaturesRequest): Promise<Hex>;
   /**
    * Opportunities of the chains this client covers, optionally narrowed further
    * by {@link OpportunityFilter}.
