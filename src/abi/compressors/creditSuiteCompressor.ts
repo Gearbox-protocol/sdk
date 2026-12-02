@@ -1,5 +1,3 @@
-import { withDegenNFTParams } from "./degenNFTParams.js";
-
 export const creditSuiteCompressorAbi = [
   {
     type: "constructor",
@@ -747,7 +745,3 @@ export const creditSuiteCompressorAbi = [
     stateMutability: "view",
   },
 ] as const;
-
-export const creditSuiteCompressorV312Abi = withDegenNFTParams(
-  creditSuiteCompressorAbi,
-);
