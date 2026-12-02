@@ -680,7 +680,7 @@ describe("buildTx — openEmpty", () => {
       expect(fetch).toHaveBeenCalledWith(
         mode === "configured"
           ? customUrl
-          : "https://signer.gear-dev.dev/opening-signatures",
+          : "https://signer.gearbox.finance/opening-signatures",
         expect.objectContaining({ method: "POST" }),
       );
       expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
@@ -710,13 +710,14 @@ describe("buildTx — openEmpty", () => {
       const { sdk, execute } = gatedChain();
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
         Response.json(
-          { type: `urn:gearbox:signer:${type}`, requestId: "signer-id" },
+          { type, requestId: "signer-id" },
           { status, headers: { "Retry-After": "120" } },
         ),
       );
       await expect(execute.buildTx(openingRequest)).rejects.toMatchObject({
         kind,
         status,
+        problemType: type,
         requestId: "signer-id",
         retryAfterSeconds: 120,
       });
