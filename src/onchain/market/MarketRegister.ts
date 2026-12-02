@@ -1,12 +1,5 @@
-import {
-  type Address,
-  type ContractFunctionReturnType,
-  isAddressEqual,
-} from "viem";
-import {
-  marketCompressorAbi,
-  marketCompressorV311Abi,
-} from "../../abi/compressors/marketCompressor.js";
+import { type Address, isAddressEqual } from "viem";
+import { marketCompressorAbi } from "../../abi/compressors/marketCompressor.js";
 import type { MarketData, MarketFilter } from "../base/index.js";
 import {
   ADDRESS_0X0,
@@ -93,41 +86,20 @@ export class MarketRegister extends ZapperRegister {
    **/
   public getLoadMulticalls(configurators: Address[]): DelegatedMulticall[] {
     this.#setMarketFilter(configurators);
-    const [marketCompressorAddress, version] =
-      this.sdk.addressProvider.mustGetLatest(
-        AP_MARKET_COMPRESSOR,
-        VERSION_RANGE_310,
-      );
+    const [marketCompressorAddress] = this.sdk.addressProvider.mustGetLatest(
+      AP_MARKET_COMPRESSOR,
+      VERSION_RANGE_310,
+    );
     return [
       {
         call: {
-          abi: version >= 311 ? marketCompressorV311Abi : marketCompressorAbi,
+          abi: marketCompressorAbi,
           address: marketCompressorAddress,
           functionName: "getMarkets",
           args: [this.marketFilter],
         },
         onResult: (resp: unknown) => {
-          if (version >= 311) {
-            const markets = resp as ContractFunctionReturnType<
-              typeof marketCompressorV311Abi,
-              "view",
-              "getMarkets"
-            >;
-            this.#setMarkets(
-              markets.map(market => ({
-                ...market,
-                creditManagers: market.creditManagers.map(suite => {
-                  const { degenNFTParams, ...facade } = suite.creditFacade;
-                  return {
-                    ...suite,
-                    creditFacade: { ...facade, degenNFT: degenNFTParams.addr },
-                  };
-                }),
-              })),
-            );
-          } else {
-            this.#setMarkets(resp as MarketData[]);
-          }
+          this.#setMarkets(resp as MarketData[]);
           this.logger?.info(
             `loaded ${this.#markets.size} markets in block ${this.sdk.currentBlock}`,
           );
