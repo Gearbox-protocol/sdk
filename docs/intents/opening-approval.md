@@ -6,17 +6,19 @@ For a signature gate, the SDK posts exactly `chainId`, `creditManager` and `acco
 
 Custom signers implement `requestOpeningData({ chainId, creditManager, accountOwner })` and return the encoded hex payload. Callers with an existing `openingApproval` can still supply it explicitly.
 
-The default aggregate endpoint is `https://signer.gear-dev.dev/opening-signatures`. For another deployment, set `openingSignerUrl` on a `GearboxAPI` instance or `offchain.openingSignerUrl` in combined mode. Pass the full aggregate URL, including any deployment prefix such as `/prod/`. Set the option to `null` to disable requests. Applications migrating from `openingSignerRegistries` should replace it with their deployment’s aggregate URL.
+The default aggregate endpoint is `https://signer.gearbox.finance/opening-signatures`. For another deployment, set `openingSignerUrl` on a `GearboxAPI` instance or `offchain.openingSignerUrl` in combined mode. Pass the full aggregate URL, including any deployment prefix such as `/prod/`. Set the option to `null` to disable requests. Applications migrating from `openingSignerRegistries` should replace it with their deployment’s aggregate URL.
 
 ## Handling failures
 
 Both `execute.buildTx` and `GearboxAPI.opportunities.requestOpeningData` reject on signing failure. Import `isOpeningSignerFailure` from `@gearbox-protocol/sdk/offchain`. After narrowing with this guard, use `error.kind` for branching and `error.title` and `error.description` for display.
 
+The SDK recognizes the exact Problem Details types below and their legacy `urn:gearbox:signer:<slug>` forms. Other URNs and URLs are treated as generic failures.
+
 | Kind | Trigger |
 | --- | --- |
 | `denied` | The signer reports `opening-denied`. |
 | `marketPaused` | The signer reports `daily-opening-limit` for this wallet and credit manager. |
-| `securityCheck` | Recent inflow, AML score pending or deferred screening. The description identifies recent funds only for `recent-inflow`. |
+| `securityCheck` | The signer reports `recent-inflow`, `aml-score-pending` or `screening-deferred`. The description identifies recent funds only for `recent-inflow`. |
 | `generic` | Other signing failures, including gateway throttling, unknown or malformed bodies, timeouts, a missing or malformed encoded payload, and threshold errors reported by the signer. |
 
-For an HTTP failure, `error instanceof OpeningSignerError` exposes the HTTP status, original body, problem type, request ID and parsed `retryAfterSeconds` when available. A retry interval can be seconds or an HTTP date. The SDK returns the failure immediately so the caller can show the decision. Transport exceptions retain their diagnostic classes and causes.
+For an HTTP failure, `error instanceof OpeningSignerError` exposes the HTTP status, original body, `problemType` as sent, request ID and parsed `retryAfterSeconds` when available. A retry interval can be seconds or an HTTP date. The SDK returns the failure immediately so the caller can show the decision. Transport exceptions retain their diagnostic classes and causes.

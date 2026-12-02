@@ -12,6 +12,8 @@ interface SignerProblem {
   requestId?: string;
 }
 
+const legacyProblemTypePrefix = "urn:gearbox:signer:";
+
 function readProblem(body?: string): SignerProblem {
   try {
     const value = JSON.parse(body ?? "");
@@ -53,25 +55,28 @@ function presentation(
   type: string | undefined,
   seconds?: number,
 ): OpeningSignerPresentation {
+  const slug = type?.startsWith(legacyProblemTypePrefix)
+    ? type.slice(legacyProblemTypePrefix.length)
+    : type;
   const wait = seconds === undefined ? undefined : formatInterval(seconds);
   const retry = wait
     ? `Please try again in ${wait}.`
     : "Please try again later.";
-  switch (type) {
-    case "urn:gearbox:signer:opening-denied":
+  switch (slug) {
+    case "opening-denied":
       return {
         kind: "denied",
         title: "Credit account opening denied",
         description:
           "This wallet did not pass the compliance screening required to open a credit account in this market",
       };
-    case "urn:gearbox:signer:daily-opening-limit":
+    case "daily-opening-limit":
       return {
         kind: "marketPaused",
         title: "Opening new accounts in this market is paused",
         description: wait ? `Try again later in ${wait}.` : "Try again later.",
       };
-    case "urn:gearbox:signer:recent-inflow": {
+    case "recent-inflow": {
       const minutes =
         seconds === undefined ? undefined : Math.ceil(seconds / 60);
       return {
@@ -80,8 +85,8 @@ function presentation(
         description: `Your wallet recently received funds. ${minutes === undefined ? retry : `Please try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`}`,
       };
     }
-    case "urn:gearbox:signer:aml-score-pending":
-    case "urn:gearbox:signer:screening-deferred":
+    case "aml-score-pending":
+    case "screening-deferred":
       return {
         kind: "securityCheck",
         title: "Security check in progress",

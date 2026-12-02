@@ -11,7 +11,7 @@ import {
 import { fetchOffchainResponse, readOffchainJson } from "../transport.js";
 
 const defaultOpeningSignerUrl =
-  "https://signer.gear-dev.dev/opening-signatures";
+  "https://signer.gearbox.finance/opening-signatures";
 
 const openingDataSchema = openingSignerResponseSchema.pick({
   degenNFTData: true,

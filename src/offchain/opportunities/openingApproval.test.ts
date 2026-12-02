@@ -38,7 +38,7 @@ describe("aggregate opening data", () => {
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(req);
     expect(data).toBe(payload.degenNFTData);
   });
-  it("uses staging by default", async () => {
+  it("uses the production signer by default", async () => {
     const fetch = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(Response.json(payload));
@@ -46,7 +46,7 @@ describe("aggregate opening data", () => {
       chainIds: [1],
     }).opportunities.requestOpeningData(req);
     expect(fetch).toHaveBeenCalledWith(
-      "https://signer.gear-dev.dev/opening-signatures",
+      "https://signer.gearbox.finance/opening-signatures",
       expect.anything(),
     );
   });
@@ -60,7 +60,7 @@ describe("aggregate opening data", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("does not redirect a legacy endpoint configuration to staging", async () => {
+  it("rejects legacy registry configuration before sending a request", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     const api = new GearboxAPI({
       chainIds: [1],
@@ -128,57 +128,75 @@ describe("aggregate opening data", () => {
       409,
       "securityCheck",
       "Security check in progress",
-      /screening is pending/i,
+      /screening is pending.*try again in 3 minutes/i,
     ],
     [
       "screening-deferred",
       409,
       "securityCheck",
       "Security check in progress",
-      /screening is pending/i,
+      /screening is pending.*try again in 3 minutes/i,
     ],
     ["request-rate-limited", 429, "generic", undefined, undefined],
     ["unknown-peer-error", 451, "generic", undefined, undefined],
   ] as const)(
-    "maps %s by problem type across media types and statuses",
-    async (suffix, status, kind, title, description) => {
-      const problemType = `urn:gearbox:signer:${suffix}`;
-      const body = JSON.stringify({
-        type: problemType,
-        requestId: "source-id",
-        detail: "source diagnostic",
-        extension: 42,
-      });
-      const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(body, {
-          status,
-          headers: { "Content-Type": "text/plain", "Retry-After": "180" },
-        }),
-      );
-      const failure = expect(client.requestOpeningData(req)).rejects;
-      await failure.toMatchObject({
-        kind,
-        status,
-        problemType,
-        requestId: "source-id",
-        retryAfterSeconds: 180,
-        body,
-        details: "source diagnostic",
-      });
-      if (title)
-        await failure.toMatchObject({
-          title,
-          description: expect.stringMatching(description),
+    "maps short and legacy forms of %s and preserves diagnostics",
+    async (slug, status, kind, title, description) => {
+      const fetch = vi.spyOn(globalThis, "fetch");
+      for (const problemType of [slug, `urn:gearbox:signer:${slug}`]) {
+        const body = JSON.stringify({
+          type: problemType,
+          requestId: "source-id",
+          detail: "source diagnostic",
+          extension: 42,
         });
-      expect(fetch).toHaveBeenCalledTimes(1);
+        fetch.mockResolvedValueOnce(
+          new Response(body, {
+            status,
+            headers: { "Content-Type": "text/plain", "Retry-After": "180" },
+          }),
+        );
+        const failure = expect(client.requestOpeningData(req)).rejects;
+        await failure.toMatchObject({
+          kind,
+          url,
+          status,
+          problemType,
+          requestId: "source-id",
+          retryAfterSeconds: 180,
+          body,
+          details: "source diagnostic",
+        });
+        await failure.toMatchObject(
+          title
+            ? { title, description: expect.stringMatching(description) }
+            : genericOpeningSignerFailure,
+        );
+      }
+      expect(fetch).toHaveBeenCalledTimes(2);
     },
   );
+  it.each([
+    "urn:other:signer:opening-denied",
+    "https://signer.example/problems/opening-denied",
+    "urn:gearbox:signer:other:opening-denied",
+    " opening-denied",
+    "OPENING-DENIED",
+  ])("treats the unrecognized type %s as generic", async problemType => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ type: problemType }, { status: 451 }),
+    );
+    await expect(client.requestOpeningData(req)).rejects.toMatchObject({
+      ...genericOpeningSignerFailure,
+      problemType,
+    });
+  });
   it.each(["recent-inflow", "daily-opening-limit", "aml-score-pending"])(
     "does not invent a delay for %s",
     async type => {
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
         Response.json(
-          { type: `urn:gearbox:signer:${type}` },
+          { type },
           { status: 409, headers: { "retry-after": "-1" } },
         ),
       );
@@ -199,7 +217,7 @@ describe("aggregate opening data", () => {
       vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
         Response.json(
-          { type: "urn:gearbox:signer:recent-inflow" },
+          { type: "recent-inflow" },
           {
             status: 409,
             headers: {
