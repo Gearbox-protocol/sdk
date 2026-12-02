@@ -12,8 +12,6 @@ interface SignerProblem {
   requestId?: string;
 }
 
-const legacyProblemTypePrefix = "urn:gearbox:signer:";
-
 function readProblem(body?: string): SignerProblem {
   try {
     const value = JSON.parse(body ?? "");
@@ -55,14 +53,11 @@ function presentation(
   type: string | undefined,
   seconds?: number,
 ): OpeningSignerPresentation {
-  const slug = type?.startsWith(legacyProblemTypePrefix)
-    ? type.slice(legacyProblemTypePrefix.length)
-    : type;
   const wait = seconds === undefined ? undefined : formatInterval(seconds);
   const retry = wait
     ? `Please try again in ${wait}.`
     : "Please try again later.";
-  switch (slug) {
+  switch (type) {
     case "opening-denied":
       return {
         kind: "denied",

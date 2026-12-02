@@ -140,46 +140,43 @@ describe("aggregate opening data", () => {
     ["request-rate-limited", 429, "generic", undefined, undefined],
     ["unknown-peer-error", 451, "generic", undefined, undefined],
   ] as const)(
-    "maps short and legacy forms of %s and preserves diagnostics",
-    async (slug, status, kind, title, description) => {
+    "maps %s and preserves diagnostics",
+    async (problemType, status, kind, title, description) => {
       const fetch = vi.spyOn(globalThis, "fetch");
-      for (const problemType of [slug, `urn:gearbox:signer:${slug}`]) {
-        const body = JSON.stringify({
-          type: problemType,
-          requestId: "source-id",
-          detail: "source diagnostic",
-          extension: 42,
-        });
-        fetch.mockResolvedValueOnce(
-          new Response(body, {
-            status,
-            headers: { "Content-Type": "text/plain", "Retry-After": "180" },
-          }),
-        );
-        const failure = expect(client.requestOpeningData(req)).rejects;
-        await failure.toMatchObject({
-          kind,
-          url,
+      const body = JSON.stringify({
+        type: problemType,
+        requestId: "source-id",
+        detail: "source diagnostic",
+        extension: 42,
+      });
+      fetch.mockResolvedValueOnce(
+        new Response(body, {
           status,
-          problemType,
-          requestId: "source-id",
-          retryAfterSeconds: 180,
-          body,
-          details: "source diagnostic",
-        });
-        await failure.toMatchObject(
-          title
-            ? { title, description: expect.stringMatching(description) }
-            : genericOpeningSignerFailure,
-        );
-      }
-      expect(fetch).toHaveBeenCalledTimes(2);
+          headers: { "Content-Type": "text/plain", "Retry-After": "180" },
+        }),
+      );
+      const failure = expect(client.requestOpeningData(req)).rejects;
+      await failure.toMatchObject({
+        kind,
+        url,
+        status,
+        problemType,
+        requestId: "source-id",
+        retryAfterSeconds: 180,
+        body,
+        details: "source diagnostic",
+      });
+      await failure.toMatchObject(
+        title
+          ? { title, description: expect.stringMatching(description) }
+          : genericOpeningSignerFailure,
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
     },
   );
   it.each([
     "urn:other:signer:opening-denied",
     "https://signer.example/problems/opening-denied",
-    "urn:gearbox:signer:other:opening-denied",
     " opening-denied",
     "OPENING-DENIED",
   ])("treats the unrecognized type %s as generic", async problemType => {

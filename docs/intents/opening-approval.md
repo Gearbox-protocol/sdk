@@ -12,7 +12,7 @@ The default aggregate endpoint is `https://signer.gearbox.finance/opening-signat
 
 Both `execute.buildTx` and `GearboxAPI.opportunities.requestOpeningData` reject on signing failure. Import `isOpeningSignerFailure` from `@gearbox-protocol/sdk/offchain`. After narrowing with this guard, use `error.kind` for branching and `error.title` and `error.description` for display.
 
-The SDK recognizes the exact Problem Details types below and their legacy `urn:gearbox:signer:<slug>` forms. Other URNs and URLs are treated as generic failures.
+The SDK matches the Problem Details `type` directly against the codes below. Unknown types use the generic signing error.
 
 | Kind | Trigger |
 | --- | --- |

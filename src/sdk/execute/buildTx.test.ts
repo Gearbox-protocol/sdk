@@ -701,7 +701,7 @@ describe("buildTx — openEmpty", () => {
 
   it.each([
     [451, "opening-denied", "denied"],
-    [429, "urn:gearbox:signer:daily-opening-limit", "marketPaused"],
+    [429, "daily-opening-limit", "marketPaused"],
     [409, "recent-inflow", "securityCheck"],
     [500, "internal-error", "generic"],
   ] as const)(
