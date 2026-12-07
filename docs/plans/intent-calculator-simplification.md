@@ -9,15 +9,15 @@ of `client-v3/src/core/creditAccounts/intent-calculator`, ~700 KB / 11k lines of
 
 ## 1. Starting point
 
-| Area | Logic, lines | Tests / fixtures, lines |
-| --- | ---: | ---: |
-| `intents/full/*` (5 start intents + open + common + types) | 1 344 | 1 798 |
-| `intents/resume/*` (withdraw, decrease-leverage, close) | 329 | 1 431 |
-| `operations/*` (13 builder directories) | 579 | — |
-| `utils/*` (ledger, router-path, quotas, convert, simulate…) | 965 | 115 |
-| `index.ts` (`CreditAccountOperationsService`) + `types.ts` | 441 | 291 |
-| `testing/*` (sdk / market / expect mocks) | 1 018 | — |
-| **Total** | **~4 700** | **~3 600** |
+| Area                                                        | Logic, lines | Tests / fixtures, lines |
+| ----------------------------------------------------------- | -----------: | ----------------------: |
+| `intents/full/*` (5 start intents + open + common + types)  |        1 344 |                   1 798 |
+| `intents/resume/*` (withdraw, decrease-leverage, close)     |          329 |                   1 431 |
+| `operations/*` (13 builder directories)                     |          579 |                       — |
+| `utils/*` (ledger, router-path, quotas, convert, simulate…) |          965 |                     115 |
+| `index.ts` (`CreditAccountOperationsService`) + `types.ts`  |          441 |                     291 |
+| `testing/*` (sdk / market / expect mocks)                   |        1 018 |                       — |
+| **Total**                                                   |   **~4 700** |              **~3 600** |
 
 External contract that **must survive** (consumed by `src/sdk/simulate/SimulateApi.ts`):
 
@@ -67,19 +67,19 @@ price(from, to, x)     = oracle | RWA 1:1 rescale // convertAmount, already exis
 wallet ──add──▶ account ──convert(in→U)──▶ [borrow | repay] ──convert(U→out)──▶ ──withdraw──▶ wallet
 ```
 
-| Intent | add | in→U | Δdebt | U→out | withdraw |
-| --- | --- | --- | --- | --- | --- |
-| addCollateral | `(token, a)` | — | 0 | — | — |
-| withdrawAsset | — | — | 0 | `U→rwa.asset` (forced unwrap only) | `(token, a)` |
-| adjustLeverage ↑ | — | — | `+Δ`, Δ = C0(L1−1) − D0 | `U→T, Δ` | — |
-| adjustLeverage ↓ | — | `T→U, |Δ| − idleU` | `−|Δ|` | — | — |
-| deposit | `(token, a)` | `token→U, a` (RWA wrap; identity if token=U; skipped if token=T) | `+dD`, dD = L1 ? (C0+aU)(L1−1) − D0 : D0·aU/C0 | `U→T, aU + dD` | — |
-| withdraw | — | `S→U, dD` | `−dD`, dD = D0·WU/C0 | `S→T, W` (identity if S=T) | `(T, W, to)` |
-| openStrategy | (wallet collateral[]) | — | `+D`, D = C(L−1) | `all→T` (openStrategy path) | — |
-| resume.withdraw | claim | `claimed→U` (for debt) | `−min(raised, debtRepaid)` | `claimed→T` | `(T, min(W, got))` |
-| resume.decreaseLeverage | claim | `claimed→U, all` | `−raised` | — | — |
-| resume.close | claim | (close path) | close | — | close |
-| repay (client-v3, not in the SDK yet) | `(funding, a)` | `funding→U` | `−R` | — | — |
+| Intent                                | add                   | in→U                                                             | Δdebt                                          | U→out                              | withdraw           |
+| ------------------------------------- | --------------------- | ---------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------- | ------------------ |
+| addCollateral                         | `(token, a)`          | —                                                                | 0                                              | —                                  | —                  |
+| withdrawAsset                         | —                     | —                                                                | 0                                              | `U→rwa.asset` (forced unwrap only) | `(token, a)`       |
+| adjustLeverage ↑                      | —                     | —                                                                | `+Δ`, Δ = C0(L1−1) − D0                        | `U→T, Δ`                           | —                  |
+| adjustLeverage ↓                      | —                     | `T→U,                                                            | Δ                                              | − idleU`                           | `−                 | Δ   | `   | —   | —   |
+| deposit                               | `(token, a)`          | `token→U, a` (RWA wrap; identity if token=U; skipped if token=T) | `+dD`, dD = L1 ? (C0+aU)(L1−1) − D0 : D0·aU/C0 | `U→T, aU + dD`                     | —                  |
+| withdraw                              | —                     | `S→U, dD`                                                        | `−dD`, dD = D0·WU/C0                           | `S→T, W` (identity if S=T)         | `(T, W, to)`       |
+| openStrategy                          | (wallet collateral[]) | —                                                                | `+D`, D = C(L−1)                               | `all→T` (openStrategy path)        | —                  |
+| resume.withdraw                       | claim                 | `claimed→U` (for debt)                                           | `−min(raised, debtRepaid)`                     | `claimed→T`                        | `(T, min(W, got))` |
+| resume.decreaseLeverage               | claim                 | `claimed→U, all`                                                 | `−raised`                                      | —                                  | —                  |
+| resume.close                          | claim                 | (close path)                                                     | close                                          | —                                  | close              |
+| repay (client-v3, not in the SDK yet) | `(funding, a)`        | `funding→U`                                                      | `−R`                                           | —                                  | —                  |
 
 So the "computational graph" of an intent is **a row of this table**: which slots are filled
 and which formula gives Δdebt. Everything else is one shared executor.
@@ -103,16 +103,16 @@ intents/
 ### 4.1 `Step` — the plan language
 
 ```ts
-type Amount = bigint | { raised: true; max?: bigint };   // fixed, or what the previous step produced
+type Amount = bigint | { raised: true; max?: bigint }; // fixed, or what the previous step produced
 
 type Step =
-  | { kind: "add";      token; amount; value? }
-  | { kind: "borrow";   amount }
-  | { kind: "repay";    amount: Amount; keep?: bigint }   // never more than U on the ledger − keep
-  | { kind: "convert";  from; to; amount: Amount }
+  | { kind: "add"; token; amount; value? }
+  | { kind: "borrow"; amount }
+  | { kind: "repay"; amount: Amount; keep?: bigint } // never more than U on the ledger − keep
+  | { kind: "convert"; from; to; amount: Amount }
   | { kind: "withdraw"; token; amount: Amount; to }
-  | { kind: "claim";    claimable }
-  | { kind: "close";    to };
+  | { kind: "claim"; claimable }
+  | { kind: "close"; to };
 ```
 
 `raised` links steps: the output of the previous `convert` (router min-out / 1:1 wrap) or
@@ -168,8 +168,9 @@ then: quotas = getQuotasForUpdate(before, ledger.assets) → changeQuota; calls 
 ```
 
 This merges the former `#preview` + `simulateState` + `getOperationsWithQuotaUpdate`
-+ `#resumeContext` + all RWA branching. `OperationLedger` is the single source of state for
-both start and resume.
+
+- `#resumeContext` + all RWA branching. `OperationLedger` is the single source of state for
+  both start and resume.
 
 ## 5. Removed
 
@@ -223,23 +224,23 @@ Each is a RED test on plain numbers (no sdk mock) in `plan.test.ts` / `math.test
 
 Final layout of `src/onchain/accounts/intents/`:
 
-| File | Lines | Role |
-| --- | ---: | --- |
-| `math.ts` | 76 | 3 formulas + 2 checks |
-| `plan.ts` | 400 | `Step`, `AccountView`, 5 start planners + 3 resume tails |
-| `view.ts` | 41 | `AccountView` from `CreditAccountSlice` |
-| `realize.ts` | 272 | the one async walk: ledger + router + RWA + quota + calls |
-| `index.ts` | 248 | service — a switch over planners |
-| `open-strategy.ts` | 189 | essentially unchanged, on `math.ts` |
-| `operations.ts` | 417 | op vocabulary (was 13 directories, 579 lines) |
-| `types.ts` | 280 | public types + `StartIntent`, `IntentPreviewError` |
-| `utils/` | ~900 | ledger, router-path, quotas, convert, slice, pick-token |
+| File               | Lines | Role                                                      |
+| ------------------ | ----: | --------------------------------------------------------- |
+| `math.ts`          |    76 | 3 formulas + 2 checks                                     |
+| `plan.ts`          |   400 | `Step`, `AccountView`, 5 start planners + 3 resume tails  |
+| `view.ts`          |    41 | `AccountView` from `CreditAccountSlice`                   |
+| `realize.ts`       |   272 | the one async walk: ledger + router + RWA + quota + calls |
+| `index.ts`         |   248 | service — a switch over planners                          |
+| `open-strategy.ts` |   189 | essentially unchanged, on `math.ts`                       |
+| `operations.ts`    |   417 | op vocabulary (was 13 directories, 579 lines)             |
+| `types.ts`         |   280 | public types + `StartIntent`, `IntentPreviewError`        |
+| `utils/`           |  ~900 | ledger, router-path, quotas, convert, slice, pick-token   |
 
-| | Logic | Tests / fixtures | Total | Files |
-| --- | ---: | ---: | ---: | ---: |
-| `client-v3` intent-calculator (agentic-rwa) | **11 073** | 13 247 | 24 320 | 174 |
-| SDK before (`intent-calculator` commit) | 3 660 | ~3 600 | ~7 300 | ~75 |
-| **SDK now** | **2 740** | 4 672 | 7 412 | 44 |
+|                                             |      Logic | Tests / fixtures |  Total | Files |
+| ------------------------------------------- | ---------: | ---------------: | -----: | ----: |
+| `client-v3` intent-calculator (agentic-rwa) | **11 073** |           13 247 | 24 320 |   174 |
+| SDK before (`intent-calculator` commit)     |      3 660 |           ~3 600 | ~7 300 |   ~75 |
+| **SDK now**                                 |  **2 740** |            4 672 |  7 412 |    44 |
 
 Intent logic proper (`full/` + `resume/` + `index.ts` = 2 114 lines) → `math + plan + view +
 realize + index + open-strategy` = 1 226 lines; of those, 517 are pure math / plans testable

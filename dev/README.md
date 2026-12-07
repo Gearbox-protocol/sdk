@@ -7,10 +7,10 @@ It is **not** part of the published `@gearbox-protocol/sdk` npm package
 (only `dist/` is shipped). Do not import anything from here in application
 code or treat it as a public API.
 
-| Path | Purpose |
-| --- | --- |
+| Path       | Purpose                                                             |
+| ---------- | ------------------------------------------------------------------- |
 | `scripts/` | One-off / fixture-generation scripts (RWA delayed, e2e, preview, …) |
-| `txdiff/` | Generic multicall decode + transaction-dump diff CLI |
+| `txdiff/`  | Generic multicall decode + transaction-dump diff CLI                |
 
 Routine fixture regeneration is validated by the tests that consume the
 fixtures and by reviewing the git diff. A frontend TxDump is optional and may

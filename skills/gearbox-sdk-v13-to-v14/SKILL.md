@@ -1,12 +1,13 @@
 ---
+
 name: gearbox-sdk-v13-to-v14
 description: >-
-  Migrate a TypeScript repo that consumes @gearbox-protocol/sdk from v13 to v14
-  (covers both stable 14.x.x and 14.x.x-next.x pre-releases). Focuses on the
-  GearboxSDK -> OnchainSDK rename, the new two-step attach/hydrate lifecycle,
-  MultichainSDK, and the removal of reattach/rehydrate/hooks. Use when the
-  user asks to upgrade @gearbox-protocol/sdk to v14, bump to ^14.0.0, or fix
-  breakage after the v14 bump.
+Migrate a TypeScript repo that consumes @gearbox-protocol/sdk from v13 to v14
+(covers both stable 14.x.x and 14.x.x-next.x pre-releases). Focuses on the
+GearboxSDK -> OnchainSDK rename, the new two-step attach/hydrate lifecycle,
+MultichainSDK, and the removal of reattach/rehydrate/hooks. Use when the
+user asks to upgrade @gearbox-protocol/sdk to v14, bump to ^14.0.0, or fix
+breakage after the v14 bump.
 ---
 
 # Gearbox SDK v13 → v14 Migration
@@ -95,8 +96,8 @@ const sdk = await GearboxSDK.attach({
 ```ts
 const sdk = new OnchainSDK(
   "Mainnet", // <-- required NetworkType, e.g. "Mainnet" | "Arbitrum" | "Optimism" | ...
-  { rpcURLs: [RPC_URL], timeout: 480_000 },               // ClientOptions
-  { logger, plugins, strictContractTypes, gasLimit },     // OnchainSDKOptions
+  { rpcURLs: [RPC_URL], timeout: 480_000 }, // ClientOptions
+  { logger, plugins, strictContractTypes, gasLimit }, // OnchainSDKOptions
 );
 await sdk.attach({
   blockNumber,
@@ -110,10 +111,10 @@ await sdk.attach({
 
 Rules of thumb for splitting the old single options bag:
 
-| Old field                                           | New location                                    |
-| --------------------------------------------------- | ----------------------------------------------- |
-| `rpcURLs`, `timeout`, `retryCount`, `httpTransportOptions`, `transport`, `client` | 2nd arg (`ClientOptions`) |
-| `logger`, `plugins`, `strictContractTypes`, `gasLimit` | 3rd arg (`OnchainSDKOptions`) |
+| Old field                                                                                                              | New location                                |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `rpcURLs`, `timeout`, `retryCount`, `httpTransportOptions`, `transport`, `client`                                      | 2nd arg (`ClientOptions`)                   |
+| `logger`, `plugins`, `strictContractTypes`, `gasLimit`                                                                 | 3rd arg (`OnchainSDKOptions`)               |
 | `blockNumber`, `addressProvider`, `marketConfigurators`, `ignoreMarkets`, `ignoreUpdateablePrices`, `redstone`, `pyth` | `AttachOptions` passed to `sdk.attach(...)` |
 
 **Key behavioural changes to call out to the user:**
@@ -137,11 +138,7 @@ const sdk = await GearboxSDK.hydrate(savedState, {
 **After:**
 
 ```ts
-const sdk = new OnchainSDK(
-  "Mainnet",
-  { rpcURLs: [RPC_URL] },
-  { logger },
-);
+const sdk = new OnchainSDK("Mainnet", { rpcURLs: [RPC_URL] }, { logger });
 sdk.hydrate(savedState, { redstone, pyth, ignoreMarkets }); // synchronous
 ```
 
@@ -237,14 +234,14 @@ errors exist, cross-reference against the quick-reference below.
 
 ## Quick reference (old → new)
 
-| v13                                            | v14                                                                 |
-| ---------------------------------------------- | ------------------------------------------------------------------- |
-| `GearboxSDK`                                   | `OnchainSDK`                                                        |
-| `IGearboxSDKPlugin` / `IGearboxSDKPluginConstructor` | `IOnchainSDKPlugin` / `IOnchainSDKPluginConstructor`          |
-| `await GearboxSDK.attach({...})`               | `new OnchainSDK(net, client, opts); await sdk.attach({...})`        |
-| `await GearboxSDK.hydrate(state, {...})`       | `new OnchainSDK(net, client, opts); sdk.hydrate(state, {...})` (sync) |
-| `sdk.reattach()` / `sdk.rehydrate(state)`      | Construct a new `OnchainSDK` and `attach()` / `hydrate()` it        |
-| `sdk.addHook('syncState', fn)` + viem `watchBlock` | `watchBlocksAsync` + inline post-`syncState` call (gated on `true`) |
+| v13                                                  | v14                                                                   |
+| ---------------------------------------------------- | --------------------------------------------------------------------- |
+| `GearboxSDK`                                         | `OnchainSDK`                                                          |
+| `IGearboxSDKPlugin` / `IGearboxSDKPluginConstructor` | `IOnchainSDKPlugin` / `IOnchainSDKPluginConstructor`                  |
+| `await GearboxSDK.attach({...})`                     | `new OnchainSDK(net, client, opts); await sdk.attach({...})`          |
+| `await GearboxSDK.hydrate(state, {...})`             | `new OnchainSDK(net, client, opts); sdk.hydrate(state, {...})` (sync) |
+| `sdk.reattach()` / `sdk.rehydrate(state)`            | Construct a new `OnchainSDK` and `attach()` / `hydrate()` it          |
+| `sdk.addHook('syncState', fn)` + viem `watchBlock`   | `watchBlocksAsync` + inline post-`syncState` call (gated on `true`)   |
 
 ## Upstream references
 
