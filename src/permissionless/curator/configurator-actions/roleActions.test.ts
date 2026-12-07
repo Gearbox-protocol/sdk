@@ -8,7 +8,10 @@ import {
 } from "viem";
 import { describe, expect, it } from "vitest";
 import { iMarketConfiguratorV310Abi } from "../../../abi/310/generated.js";
-import { MarketConfiguratorContract } from "../../bindings/market-configurator.js";
+import {
+  aclRoleKey,
+  MarketConfiguratorContract,
+} from "../../bindings/market-configurator.js";
 import { ConfigurationExecutor } from "../executor/ConfigurationExecutor.js";
 import { compareConfiguratorStates } from "../state/configurator/compareConfiguratorStates.js";
 import {
@@ -292,7 +295,14 @@ describe("ACL roles on chain", () => {
         },
       }),
     );
-    expect((await mc.admins()).otherRoles).toEqual(holders);
+    expect((await mc.admins()).otherRoles).toEqual(
+      Object.fromEntries(
+        Object.entries(holders).map(([role, accounts]) => [
+          aclRoleKey(role as Hex),
+          accounts,
+        ]),
+      ),
+    );
   });
 
   it("reads every role the ACL has", async () => {
