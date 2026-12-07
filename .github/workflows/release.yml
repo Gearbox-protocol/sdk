@@ -39,10 +39,10 @@ jobs:
           persist-credentials: false
 
       # No GitHub Advanced Security here, so findings go to annotations, not code scanning.
-      - uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           # Pinned, so a new audit cannot start failing releases with nothing changed here.
-          version: "1.32.0"
+          version: "1.33.1"
           advanced-security: false
           annotations: true
 
@@ -61,7 +61,7 @@ jobs:
           fetch-depth: 0
 
       # pnpm/setup installs Node without npm; @semantic-release/npm needs npm 11.5.1+ for OIDC.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
 

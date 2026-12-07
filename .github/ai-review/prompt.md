@@ -29,12 +29,13 @@ fixtures in full, or report speculation with no path to harm.
 
 ## The change under review
 
-The checkout is GitHub's merge commit for the pull request, so `HEAD^1` is the
-tip of the base branch and the change is exactly what this diff shows:
+The checkout is the pull request's head commit. The change is what it adds
+since it forked from `master`, the same diff GitHub shows under "Files
+changed":
 
 ```sh
-git diff --stat HEAD^1 HEAD -- . ':!pnpm-lock.yaml'
-git diff HEAD^1 HEAD -- . ':!pnpm-lock.yaml'
+git diff --stat --merge-base origin/master HEAD -- . ':!pnpm-lock.yaml'
+git diff --merge-base origin/master HEAD -- . ':!pnpm-lock.yaml'
 ```
 
 Read surrounding code as needed. Report only what the diff introduces or makes
