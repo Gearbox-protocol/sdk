@@ -1,11 +1,14 @@
-name: Check PR (master)
+name: AI review
 
-# A branch filter rather than a job `if`: a skipped job satisfies a required
-# check, so a PR retargeted from next to master would merge unreviewed. With
-# the filter, the AI checks stay "Expected" until this workflow runs.
+# pull_request_target runs this file, the prompt, the schema and post-comment.sh
+# from master, so a pull request cannot change how it is reviewed. The PR head
+# is checked out as data for Codex to read and is never executed.
 on:
-  pull_request:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] no PR code is executed; see the ai-review job
     types: [opened, reopened, synchronize]
+    # A branch filter rather than a job `if`: a skipped job satisfies a required
+    # check, so a PR retargeted from next to master would merge unreviewed. With
+    # the filter, the AI checks stay "Expected" until this workflow runs.
     branches: [master]
 
 permissions: {}
@@ -15,37 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
-    needs: zizmor
-    permissions:
-      contents: read
-    uses: $/.github/workflows/checks.yml
-    secrets:
-      ALCHEMY_KEY_CI: ${{ secrets.ALCHEMY_KEY_CI }}
-      DRPC_KEY_CI: ${{ secrets.DRPC_KEY_CI }}
-
-  zizmor:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # No GitHub Advanced Security here, so findings go to annotations, not code scanning.
-      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          # Pinned, so a new audit cannot start failing releases with nothing changed here.
-          version: "1.33.1"
-          advanced-security: false
-          annotations: true
-
   ai-review:
-    needs: checks
-    # Dependabot runs get no Actions secrets, and codex-action rejects the actor.
-    if: ${{ github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ai-review
@@ -55,20 +28,33 @@ jobs:
       review: ${{ steps.codex.outputs.final-message }}
 
     steps:
-      # Fork runs get no secrets. Fails rather than skips, because a skipped
-      # job satisfies a required check.
+      # This trigger hands secrets to fork runs too. Fails rather than skips,
+      # because a skipped job satisfies a required check.
       - name: Refuse pull requests from forks
         if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           echo "::error::AI review does not run on fork pull requests; push the branch to this repository"
           exit 1
 
-      # The default ref is the PR merge commit, so HEAD^1 is the base tip and
-      # `git diff HEAD^1 HEAD` is exactly what would land.
+      # No ref, so this is master under this trigger.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: trusted
+          sparse-checkout: .github/ai-review
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-          fetch-depth: 2
+
+      # The PR head, as data. Full history, so the merge base with master resolves.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Without origin/master the prompt's diff errors inside Codex, which could then report no findings.
+      - name: Check the merge base resolves
+        run: git -C pr merge-base origin/master HEAD
 
       # No step after this one may need sudo: drop-sudo is irreversible for the job.
       - uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
@@ -76,8 +62,11 @@ jobs:
         with:
           openai-api-key: ${{ secrets.CODEX_API_KEY }}
           codex-version: "0.172.0"
-          prompt-file: .github/ai-review/prompt.md
-          output-schema-file: .github/ai-review/schema.json
+          prompt-file: ${{ github.workspace }}/trusted/.github/ai-review/prompt.md
+          output-schema-file: ${{ github.workspace }}/trusted/.github/ai-review/schema.json
+          working-directory: ${{ github.workspace }}/pr
+          # Dependabot has no write access, so the action's actor check would fail its PRs.
+          allow-bot-users: "dependabot[bot]"
           permission-profile: ":read-only"
           safety-strategy: drop-sudo
           model: "gpt-6-astra"
@@ -100,6 +89,7 @@ jobs:
       has_findings: ${{ steps.findings.outputs.has_findings }}
 
     steps:
+      # No ref, so post-comment.sh comes from master.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
