@@ -14,11 +14,11 @@ with nonzero debt: the facade refuses any quota change at zero debt.
 
 ## Two modes
 
-| `quota`   | What is sent                                                         | `minQuota`                                  |
-| --------- | -------------------------------------------------------------------- | ------------------------------------------- |
-| `0n` or below | `updateQuota(token, MIN_INT96)`, which disables it                | `0`                                         |
-| a target  | the change to it, rounded toward zero to a `PERCENTAGE_FACTOR` step   | the resulting quota: strict                 |
-| omitted   | the change to the balance's size, capped at the pool's available quota | increase: `max(current, 10_000)`; decrease: the resulting quota |
+| `quota`       | What is sent                                                           | `minQuota`                                                      |
+| ------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `0n` or below | `updateQuota(token, MIN_INT96)`, which disables it                     | `0`                                                             |
+| a target      | the change to it, rounded toward zero to a `PERCENTAGE_FACTOR` step    | the resulting quota: strict                                     |
+| omitted       | the change to the balance's size, capped at the pool's available quota | increase: `max(current, 10_000)`; decrease: the resulting quota |
 
 An omitted quota is sized by the same path every other intent's closing quota
 update takes (`resizedQuota`, beside `getQuotasForUpdate`): the balance's value

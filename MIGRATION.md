@@ -15,7 +15,10 @@ the API keys in its options; the reward types moved to the model.
 ```typescript
 import { RewardsService, type Reward } from "@gearbox-protocol/sdk/rewards";
 
-const rewards = new RewardsService(multichainSdk, { merklApiKey, turtleApiKey });
+const rewards = new RewardsService(multichainSdk, {
+  merklApiKey,
+  turtleApiKey,
+});
 const { data } = await rewards.list(wallet);
 ```
 
@@ -25,7 +28,10 @@ const { data } = await rewards.list(wallet);
 import { GearboxSDK } from "@gearbox-protocol/sdk";
 import type { Reward } from "@gearbox-protocol/sdk/model";
 
-const sdk = new GearboxSDK({ ...options, rewards: { merklApiKey, turtleApiKey } });
+const sdk = new GearboxSDK({
+  ...options,
+  rewards: { merklApiKey, turtleApiKey },
+});
 const { data } = await sdk.rewards.list(wallet);
 ```
 
@@ -111,7 +117,7 @@ equity, where it is worth the collateral and the wallet's share of it is the
 collateral less the debt.
 
 A consumer that displays the preview needs no change and starts showing the
-corrected figures. One that *constructs* an `OpenStrategyPositionPreview` — a
+corrected figures. One that _constructs_ an `OpenStrategyPositionPreview` — a
 fixture or a mock — has one field to fill.
 
 ---
@@ -178,7 +184,7 @@ collateral carries, synchronously and outside the `SDKReturn` envelope, the way
 account the wallet already holds instead of opening another, so it can answer
 `creditAccountNotFound` and `creditAccountNotEmpty` too.
 
-Only a consumer that *implements* `IOpportunitiesPrepare` or switches
+Only a consumer that _implements_ `IOpportunitiesPrepare` or switches
 exhaustively over `PrepareRequest["kind"]` has anything to do — two methods and
 one case respectively. Everyone else needs no change.
 
@@ -215,7 +221,10 @@ the read reports what happened on each chain.
 **Before:**
 
 ```typescript
-import { getMerklRewards, type MerklReward } from "@gearbox-protocol/sdk/rewards";
+import {
+  getMerklRewards,
+  type MerklReward,
+} from "@gearbox-protocol/sdk/rewards";
 
 const rewards: MerklReward[] = [];
 for (const chain of multichainSDK.chains.values()) {
@@ -351,7 +360,6 @@ npx skills add Gearbox-protocol/sdk --skill gearbox-sdk-v14.x-to-v14.10
 
 ---
 
-
 ### Imports
 
 ```diff
@@ -379,19 +387,21 @@ const sdk = await GearboxSDK.attach({
 
 ```typescript
 const sdk = new OnchainSDK(
-  "Mainnet",                                    // explicit network
-  { rpcURLs: [RPC_URL], timeout: 480_000 },     // client options
-  {                                              // SDK options
+  "Mainnet", // explicit network
+  { rpcURLs: [RPC_URL], timeout: 480_000 }, // client options
+  {
+    // SDK options
     logger,
     plugins: {
       bots: new BotsPlugin(),
     },
   },
 );
-await sdk.attach({ blockNumber: 24736900 });    // attach options
+await sdk.attach({ blockNumber: 24736900 }); // attach options
 ```
 
 Key differences:
+
 - Network type (`"Mainnet"`, `"Arbitrum"`, etc.) is now a **required** constructor argument
 - Client connection config and SDK options are separate arguments
 - `blockNumber`, `addressProvider`, `marketConfigurators` move to `attach()`
@@ -411,18 +421,14 @@ const sdk = await GearboxSDK.hydrate(savedState, {
 **After:**
 
 ```typescript
-const sdk = new OnchainSDK(
-  "Mainnet",
-  { rpcURLs: [RPC_URL] },
-  { logger },
-);
+const sdk = new OnchainSDK("Mainnet", { rpcURLs: [RPC_URL] }, { logger });
 sdk.hydrate(savedState, { redstone, pyth }); // synchronous
 ```
 
 ### Removed methods
 
-| Old | Replacement |
-|---|---|
+| Old                  | Replacement                        |
+| -------------------- | ---------------------------------- |
 | `sdk.reattach(...)`  | Create a new `OnchainSDK` instance |
 | `sdk.rehydrate(...)` | Create a new `OnchainSDK` instance |
 
@@ -438,6 +444,7 @@ if (success) {
 ```
 
 If you need to subscribe to block changes there's now new async helper that acts as mutex for onBlock callback
+
 ```
 const unwatch = watchBlocksAsync(client, {
   onBlock: async (block, prevBlock) => {
@@ -452,13 +459,11 @@ const unwatch = watchBlocksAsync(client, {
 });
 ```
 
-
 ### Automated migration
 
 An agent skill ships with this repo at
-[`skills/gearbox-sdk-v13-to-v14`](skills/gearbox-sdk-v13-to-v14/SKILL.md). 
+[`skills/gearbox-sdk-v13-to-v14`](skills/gearbox-sdk-v13-to-v14/SKILL.md).
 
 ```bash
 npx skills add Gearbox-protocol/sdk --skill gearbox-sdk-v13-to-v14
 ```
-

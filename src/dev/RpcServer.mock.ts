@@ -23,6 +23,7 @@ export class RpcServerMock {
   #server: Server;
   #port: number;
   #jsonRpcError?: Record<string, unknown>;
+  #errorStatus = 200;
   #brokenUntil = 0n; // block number
   #randomDelay = false;
 
@@ -43,7 +44,7 @@ export class RpcServerMock {
       await setTimeout(Math.random() * 300);
     }
     if (this.jsonRpcError) {
-      res.writeHead(200, { "Content-Type": "application/json" });
+      res.writeHead(this.#errorStatus, { "Content-Type": "application/json" });
       res.end(JSON.stringify(this.jsonRpcError));
       return;
     }
@@ -98,13 +99,16 @@ export class RpcServerMock {
    * Make the server return json rpc error for a certain number of blocks
    * @param durationInBlocks
    * @param error
+   * @param status HTTP status of the error response
    * @returns
    */
   public break(
     durationInBlocks: bigint,
     error: Record<string, unknown> = InternalErrorResponse,
+    status = 200,
   ): bigint {
     this.#jsonRpcError = error;
+    this.#errorStatus = status;
     this.#brokenUntil = RpcServerMock.blockNumber + durationInBlocks;
     return RpcServerMock.blockNumber;
   }

@@ -20,10 +20,10 @@ Two APIs live here:
 A session is scoped to **one chain, one MarketConfigurator and one source
 block**. Within it:
 
-| Scope | Builder | Applies to |
-| --- | --- | --- |
-| market | `session.market(...)`, `session.newMarket(...)` | exactly **one** market (pool) of the configurator, including the periphery contracts it deploys (`BCR::deployContract`) and registers |
-| configurator | `session.configurator(...)` | entities **every** market of the configurator shares: admins, governor, the treasury splitter's configuration and balances (`TREASURY_SPLITTER::distribute`) |
+| Scope        | Builder                                         | Applies to                                                                                                                                                   |
+| ------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| market       | `session.market(...)`, `session.newMarket(...)` | exactly **one** market (pool) of the configurator, including the periphery contracts it deploys (`BCR::deployContract`) and registers                        |
+| configurator | `session.configurator(...)`                     | entities **every** market of the configurator shares: admins, governor, the treasury splitter's configuration and balances (`TREASURY_SPLITTER::distribute`) |
 
 Scope is enforced twice: the builders' parameter types reject the wrong action at
 compile time, and `addAction` re-checks the type at runtime, so JSON input cannot
@@ -64,16 +64,16 @@ action that configures the same thing as an earlier one merges into it.
 
 The two builders share one lifecycle, so they behave the same way:
 
-| Member | Meaning |
-| --- | --- |
-| `scope` | `"market"` or `"configurator"` |
-| `source` | the session's source snapshot |
-| `revision` | starts at `0` and grows by one per recorded action or bundle; a rejected action records nothing |
-| `addAction(action)`, `addActions(actions)` | validate, normalize and record |
-| `recordedActions()` | what was recorded, in order, frozen; the market builder lists bundle applications too |
-| `preview({ eta? })` | resolved actions and projected state at ETA, defaulting to source time |
-| `build({ author, eta })` | the plan, see [Plans](#plans) |
-| `simulate(options?)` | see [Simulation](#simulation) |
+| Member                                     | Meaning                                                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `scope`                                    | `"market"` or `"configurator"`                                                                  |
+| `source`                                   | the session's source snapshot                                                                   |
+| `revision`                                 | starts at `0` and grows by one per recorded action or bundle; a rejected action records nothing |
+| `addAction(action)`, `addActions(actions)` | validate, normalize and record                                                                  |
+| `recordedActions()`                        | what was recorded, in order, frozen; the market builder lists bundle applications too           |
+| `preview({ eta? })`                        | resolved actions and projected state at ETA, defaulting to source time                          |
+| `build({ author, eta })`                   | the plan, see [Plans](#plans)                                                                   |
+| `simulate(options?)`                       | see [Simulation](#simulation)                                                                   |
 
 The market builder adds `pool` and `applyBundle(...)`.
 
@@ -98,7 +98,7 @@ await permissionless.attach();
 const session = await permissionless.curator.open({
   chainId: 1,
   marketConfigurator: MC,
-  blockNumber: 21_000_000n,     // optional; defaults to the head at creation time
+  blockNumber: 21_000_000n, // optional; defaults to the head at creation time
 });
 ```
 
@@ -112,7 +112,7 @@ import { CuratorSession } from "@gearbox-protocol/sdk/permissionless";
 const client = createPublicClient({ chain: mainnet, transport: http(RPC_URL) });
 
 const session = await CuratorSession.create({
-  client,                       // reused directly; no transport URL is read off it
+  client, // reused directly; no transport URL is read off it
   marketConfigurator: MC,
   blockNumber: 21_000_000n,
 });
@@ -139,11 +139,11 @@ const session = await CuratorSession.create({
   client,
   marketConfigurator: MC,
   blockNumber,
-  sdk: existingOnchainSdk,        // reuse an attached/hydrated OnchainSDK
+  sdk: existingOnchainSdk, // reuse an attached/hydrated OnchainSDK
   // sdkState: serializedGearboxState, // use this instead of sdk to hydrate a snapshot
-  tokenDecimals: { [token]: 6 },  // explicit overrides; win over every other source
+  tokenDecimals: { [token]: 6 }, // explicit overrides; win over every other source
   gasLimit: 550_000_000n,
-  plugins: [myAdapterPlugin],     // adapter plugins the SDK does not ship
+  plugins: [myAdapterPlugin], // adapter plugins the SDK does not ship
 });
 ```
 
@@ -205,12 +205,12 @@ const market = session
   });
 
 const preview = await market.preview();
-preview.stateProvenance;  // "chain-read"
-preview.before;           // state read at session.source.blockNumber
-preview.after;            // projected state
-preview.eta;              // assumed earliest execution time; defaults to source time
-preview.resolvedActions;  // after bundle merges and credit-manager resolution
-preview.diagnostics;      // getGipDiagnostics findings
+preview.stateProvenance; // "chain-read"
+preview.before; // state read at session.source.blockNumber
+preview.after; // projected state
+preview.eta; // assumed earliest execution time; defaults to source time
+preview.resolvedActions; // after bundle merges and credit-manager resolution
+preview.diagnostics; // getGipDiagnostics findings
 preview.incompleteChecks; // checks that could NOT be completed, and why
 ```
 
@@ -244,15 +244,20 @@ const market = session.newMarket({
   symbol: "dUSDC",
   underlying: USDC,
   underlyingPriceFeed: USDC_FEED,
-  interestRateModel: { type: "LINEAR", params: { /* … */ } },
+  interestRateModel: {
+    type: "LINEAR",
+    params: {
+      /* … */
+    },
+  },
   rateKeeperParams: { type: "TUMBLER", epochSeconds: 604_800 },
   lossPolicyParams: { type: "ALIAS" },
 });
 
 const preview = await market.preview();
-preview.stateProvenance;      // "new-market"
-preview.before;               // undefined: there was no prior state
-preview.pool;                 // the pool address the creation is predicted to deploy
+preview.stateProvenance; // "new-market"
+preview.before; // undefined: there was no prior state
+preview.pool; // the pool address the creation is predicted to deploy
 preview.predictedDeployments; // [{ address: pool, actionType: "MARKET::createMarket", … }]
 ```
 
@@ -429,7 +434,7 @@ const {
 } = adapterPluginKit;
 
 const setPoolsActionData = defineMarketAction<SetPoolsAction>({
-  type: "ADAPTER::MY_ROUTER::setPools",   // must be ADAPTER::<plugin type>::<function>
+  type: "ADAPTER::MY_ROUTER::setPools", // must be ADAPTER::<plugin type>::<function>
   description: "Sets which pools the router may swap through",
   gas: ({ params }) => 50_000 + params.pools.length * 30_000,
   // creditManager, version (one of the given) and target, plus the action's own fields
@@ -446,36 +451,54 @@ const setPoolsActionData = defineMarketAction<SetPoolsAction>({
     type: "MY_ROUTER",
     field: "pools",
     list: myPoolsList,
-    toState: (pool) => lowerAddresses(pool, ["pool"]), // as the adapter state stores it
+    toState: pool => lowerAddresses(pool, ["pool"]), // as the adapter state stores it
   }),
 });
 
-export const myRouterPlugin = defineAdapterPlugin<MyRouterDeployParams, MyRouterState>()({
+export const myRouterPlugin = defineAdapterPlugin<
+  MyRouterDeployParams,
+  MyRouterState
+>()({
   type: "MY_ROUTER",
   name: "My router",
   description: "…",
   isEditable: true,
   allowGas: 1_500_000,
-  deployParamsSchema: plainDeployParamsSchema<MyRouterDeployParams>("MY_ROUTER"),
+  deployParamsSchema:
+    plainDeployParamsSchema<MyRouterDeployParams>("MY_ROUTER"),
   stateSchema: adapterStateSchema<MyRouterState>({ pools: myPoolsList }),
   getDefaultParams: () => ({ type: "MY_ROUTER", version: 310, target: ROUTER }),
   // the constructor is (creditManager, target) unless constructorAbi says otherwise
-  getDeployParams: (args) => adapterDeployParams(args),
-  getDeployState: (params) => ({ ...deployState("MY_ROUTER", params), pools: [] }),
-  getStateFromSDK: (adapter) => ({ ...sdkState("MY_ROUTER", adapter), pools: readPools(adapter) }),
+  getDeployParams: args => adapterDeployParams(args),
+  getDeployState: params => ({
+    ...deployState("MY_ROUTER", params),
+    pools: [],
+  }),
+  getStateFromSDK: adapter => ({
+    ...sdkState("MY_ROUTER", adapter),
+    pools: readPools(adapter),
+  }),
   actions: { setPools: setPoolsActionData },
 });
 
-const session = await CuratorSession.create({ client, marketConfigurator: MC, plugins: [myRouterPlugin] });
+const session = await CuratorSession.create({
+  client,
+  marketConfigurator: MC,
+  plugins: [myRouterPlugin],
+});
 
 await session
   .market({ pool })
   .addAction({
     type: "CREDIT::allowAdapter",
-    params: { creditManager, adapter: { type: "MY_ROUTER", version: 310, target: ROUTER } },
+    params: {
+      creditManager,
+      adapter: { type: "MY_ROUTER", version: 310, target: ROUTER },
+    },
   })
   .addAction(
-    createAction(myRouterPlugin.actions.setPools, {   // typed by the definition
+    createAction(myRouterPlugin.actions.setPools, {
+      // typed by the definition
       creditManager,
       version: 310,
       target: ROUTER,
@@ -521,13 +544,19 @@ common case of a target whose tokens must already be collateral.
 
 ```ts
 const config = session
-  .configurator()                                     // reads state at the source block
-  .addAction({ type: "CONFIGURATOR::addAdmin", params: { admin, role: "PAUSABLE_ADMIN" } })
-  .addAction({ type: "CONFIGURATOR::setEmergencyAdmin", params: { emergencyAdmin } });
+  .configurator() // reads state at the source block
+  .addAction({
+    type: "CONFIGURATOR::addAdmin",
+    params: { admin, role: "PAUSABLE_ADMIN" },
+  })
+  .addAction({
+    type: "CONFIGURATOR::setEmergencyAdmin",
+    params: { emergencyAdmin },
+  });
 
-const preview = await config.preview();   // before / after ConfiguratorState
+const preview = await config.preview(); // before / after ConfiguratorState
 const plan = await config.build({ author, eta });
-const result = await config.simulate();   // session created with fork: { rpcUrl }
+const result = await config.simulate(); // session created with fork: { rpcUrl }
 
 // Or with state you already have:
 session.configurator({ initialState: storedConfiguratorState });
@@ -548,17 +577,23 @@ configurator's ACL by name, encoded as `bytes32` for `grantRole(role, account)` 
 ```ts
 session
   .configurator()
-  .addAction({ type: "CONFIGURATOR::grantRole", params: { role: "OPENING_SIGNER", account: signer } })
-  .addAction({ type: "CONFIGURATOR::revokeRole", params: { role: "PAUSABLE_ADMIN", account: oldPauser } });
+  .addAction({
+    type: "CONFIGURATOR::grantRole",
+    params: { role: "OPENING_SIGNER", account: signer },
+  })
+  .addAction({
+    type: "CONFIGURATOR::revokeRole",
+    params: { role: "PAUSABLE_ADMIN", account: oldPauser },
+  });
 ```
 
-| Role | Checked by | Lets the holder |
-|---|---|---|
-| `PAUSABLE_ADMIN` | core-v3 `ACLTrait` | pause market contracts |
-| `UNPAUSABLE_ADMIN` | core-v3 `ACLTrait` | unpause them |
-| `EMERGENCY_LIQUIDATOR` | `CreditFacadeV3` | liquidate while a credit facade is paused |
-| `LOSS_LIQUIDATOR` | `AliasedLossPolicyV3` | liquidate with loss under a permissioned aliased loss policy |
-| `OPENING_SIGNER` | `SignatureDegenNFT` | sign credit account openings |
+| Role                   | Checked by            | Lets the holder                                              |
+| ---------------------- | --------------------- | ------------------------------------------------------------ |
+| `PAUSABLE_ADMIN`       | core-v3 `ACLTrait`    | pause market contracts                                       |
+| `UNPAUSABLE_ADMIN`     | core-v3 `ACLTrait`    | unpause them                                                 |
+| `EMERGENCY_LIQUIDATOR` | `CreditFacadeV3`      | liquidate while a credit facade is paused                    |
+| `LOSS_LIQUIDATOR`      | `AliasedLossPolicyV3` | liquidate with loss under a permissioned aliased loss policy |
+| `OPENING_SIGNER`       | `SignatureDegenNFT`   | sign credit account openings                                 |
 
 The four admin roles stay in their own `ConfiguratorState` lists (`pausableAdmins`,
 …); every other role is in `otherRoles`, read from the ACL's `getRoles()`. Keys are role names when they round-trip to the original bytes, or full hex identifiers otherwise.
@@ -583,7 +618,9 @@ proxy):
 
 ```ts
 const mc = new MarketConfiguratorContract(MC, client);
-const tx = await mc.emergencyTx(mc.emergencyRevokeRole("OPENING_SIGNER", signer));
+const tx = await mc.emergencyTx(
+  mc.emergencyRevokeRole("OPENING_SIGNER", signer),
+);
 ```
 
 The builders are `emergencyRevokeRole` and `emergencyConfigure{Pool,CreditSuite,PriceOracle,LossPolicy,RateKeeper,InterestRateModel}`.
@@ -627,9 +664,26 @@ Each `MarketState.periphery` entry has a `status`:
   version), or adds a `registered` entry for a contract deployed earlier.
 
 ```ts
-session.market({ pool: POOL })
-  .addAction({ type: "MARKET::addPeripheryContract", params: { peripheryContract: ZAPPER, domain: "ZAPPER", type: "ZAPPER::ERC4626_UNDERLYING" } })
-  .addAction({ type: "BCR::deployContract", params: { contractType: "ZAPPER::ERC4626_UNDERLYING", version: 310, constructorParams, salt, expectedAddress: ZAPPER } });
+session
+  .market({ pool: POOL })
+  .addAction({
+    type: "MARKET::addPeripheryContract",
+    params: {
+      peripheryContract: ZAPPER,
+      domain: "ZAPPER",
+      type: "ZAPPER::ERC4626_UNDERLYING",
+    },
+  })
+  .addAction({
+    type: "BCR::deployContract",
+    params: {
+      contractType: "ZAPPER::ERC4626_UNDERLYING",
+      version: 310,
+      constructorParams,
+      salt,
+      expectedAddress: ZAPPER,
+    },
+  });
 // resolvedActions: deployContract first — the registration requires the contract
 ```
 
@@ -682,28 +736,28 @@ deployment must land on its expected address.
 ```ts
 const plan = await market.build({ author, eta });
 
-plan.scope;               // "market" | "configurator" | "merged"
-plan.source;              // chain, configurator, source block and its timestamp
-plan.eta;                 // earliest execution time, also used for projection
+plan.scope; // "market" | "configurator" | "merged"
+plan.source; // chain, configurator, source block and its timestamp
+plan.eta; // earliest execution time, also used for projection
 plan.before / plan.after; // market or configurator states
 plan.resolvedActions;
 
-plan.payloadCalls;        // the GIP's own calls — what the TimeLock will execute
-plan.payloadCallHashes;   // TimeLock hash of each payload call at `eta`
-plan.batches;             // payload calls grouped to fit a block's gas limit
+plan.payloadCalls; // the GIP's own calls — what the TimeLock will execute
+plan.payloadCallHashes; // TimeLock hash of each payload call at `eta`
+plan.batches; // payload calls grouped to fit a block's gas limit
 
-plan.timelockTxs;         // startBatch + queueTransaction wrappers, per batch
+plan.timelockTxs; // startBatch + queueTransaction wrappers, per batch
 plan.executeBatchSafeTxs; // convertQueueBatchToExecuteTx(queueBatch), per batch
-plan.executeBatchTxs;     // GovernorContract.createExecuteBatchTx(...), per batch
+plan.executeBatchTxs; // GovernorContract.createExecuteBatchTx(...), per batch
 
-plan.feedDependencies;    // { perBatch, updatablePerBatch, all }
-plan.gas;                 // { model: "heuristic-action-table", isActualMeasurement: false, … }
+plan.feedDependencies; // { perBatch, updatablePerBatch, all }
+plan.gas; // { model: "heuristic-action-table", isActualMeasurement: false, … }
 
-plan.incompleteChecks;    // checks the preview could NOT complete, carried verbatim
-plan.actionDiagnostics;   // action warnings for a market or configurator plan
-plan.tokenDecimals;       // (market scope) metadata resolved for this compilation
-plan.bundles;             // (market scope) bundle merges, including paramWarnings
-plan.diagnostics;         // (market scope) getGipDiagnostics findings
+plan.incompleteChecks; // checks the preview could NOT complete, carried verbatim
+plan.actionDiagnostics; // action warnings for a market or configurator plan
+plan.tokenDecimals; // (market scope) metadata resolved for this compilation
+plan.bundles; // (market scope) bundle merges, including paramWarnings
+plan.diagnostics; // (market scope) getGipDiagnostics findings
 ```
 
 `incompleteChecks` travels with the plan on purpose: a consumer that only sees
@@ -726,9 +780,12 @@ and leaves earlier ones untouched; nothing the builder does mutates the state or
 bundle you passed in.
 
 ```ts
-import { deserializeGipPlan, serializeGipPlan } from "@gearbox-protocol/sdk/permissionless";
+import {
+  deserializeGipPlan,
+  serializeGipPlan,
+} from "@gearbox-protocol/sdk/permissionless";
 
-const json = serializeGipPlan(plan);   // versioned envelope, bigint-safe
+const json = serializeGipPlan(plan); // versioned envelope, bigint-safe
 const restored = deserializeGipPlan(json);
 ```
 
@@ -750,8 +807,14 @@ On a chain session the endpoint must support `eth_simulateV1` at the session’s
 source block. Historical simulations require access to that historical state.
 
 ```ts
-const session = await permissionless.curator.open({ chainId: 1, marketConfigurator: MC });
-const result = await session.market({ pool: POOL }).addAction(action).simulate({ eta });
+const session = await permissionless.curator.open({
+  chainId: 1,
+  marketConfigurator: MC,
+});
+const result = await session
+  .market({ pool: POOL })
+  .addAction(action)
+  .simulate({ eta });
 ```
 
 The RPC backend simulates one block per compiled batch, in execution order. Its
@@ -781,12 +844,12 @@ const market = session.market({ pool: POOL }).addAction(marketAction);
 const result = await market.simulate();
 await session.configurator().addAction(configuratorAction).simulate();
 
-result.verdict;       // "match" | "mismatch" | "incomplete" | "execution_failed"
-result.markets;       // per market: expected, observed and their diff
-result.configurator;  // the same for the configurator scope
-result.receipts;      // [{ hash, status, blockNumber, blockTimestamp, gasUsed, revertReason? }]
-result.setupChanges;  // every mutation made to the node
-result.failures;      // structured execution / read / cleanup failures
+result.verdict; // "match" | "mismatch" | "incomplete" | "execution_failed"
+result.markets; // per market: expected, observed and their diff
+result.configurator; // the same for the configurator scope
+result.receipts; // [{ hash, status, blockNumber, blockTimestamp, gasUsed, revertReason? }]
+result.setupChanges; // every mutation made to the node
+result.failures; // structured execution / read / cleanup failures
 ```
 
 `simulate()` takes a few options; the node itself is fixed when the session is
@@ -794,8 +857,8 @@ created and cannot be changed per call:
 
 ```ts
 await market.simulate({
-  isolation: "none",        // keep the executed state for inspection
-  gas: 20_000_000n,         // gas limit of each payload transaction
+  isolation: "none", // keep the executed state for inspection
+  gas: 20_000_000n, // gas limit of each payload transaction
   // addressProvider,       // when the fork is not on a known deployment
 });
 ```
@@ -834,7 +897,7 @@ What a simulation does **not** do:
 - **No governance validation.** It does not exercise the governor queue, the
   eta delay or queue/execute authorization. On Anvil the TimeLock's code is disabled and
   `MarketConfigurator.admin()` is impersonated to send the payload calls. A
-  payload call whose target *is* the TimeLock cannot run and is reported as
+  payload call whose target _is_ the TimeLock cannot run and is reported as
   such.
 - **No price updates.** Only the payload calls are sent. A call that validates
   a pull-oracle price feed (e.g. `ORACLE::setReservePriceFeed`,
@@ -918,25 +981,25 @@ not from a barrel.
 Shared code lives next to what it serves; reach for these before writing
 anything by hand:
 
-| Need | Use |
-| --- | --- |
-| Normalize or compare addresses | `utils/addressUtils.ts` — `lowerAddress`, `isSameAddress`, `uniqueAddresses` |
-| Encode an action's payload call | `actions/utils/configureCalls.ts` — `configurePool`, `configureCreditManager`, `configurePriceOracle`, `configureRateKeeper`, `configureLossPolicy`, `configureAdapter` |
-| Memoize `resolve` results | `executor/ResolveCache.ts` — `ResolveCache`; pass one to `MarketExecutor`/`ConfigurationExecutor` (a session shares one) |
-| Bind the address provider, price feed store or Bytecode Repository | `actions/utils/systemContracts.ts` — `addressProvider`, `priceFeedStore`, `bytecodeRepository` (fixed addresses; never look them up) |
-| Convert a human-scale amount | `actions/builderContext.ts` — `convertUnderlyingAmount`, `convertTokenAmount` |
-| Convert a percentage | `convertPercent` from `src/permissionless/utils/format.ts` (rounds; never `Math.floor(x * 100)`) |
-| Bound a numeric param | `validationSchemas.ts` — `uintSchema(bits)`, `nonNegativeNumberSchema`, `refineLiquidationFees` |
-| Project an action onto `MarketState` | `updateCreditManagerState` / `updateCollateralToken`, `updateMarketAsset`, `updateAdapterState`, `updateRateKeeperState`, `updateLossPolicyState` |
-| Say what an action configures and needs | `actions/utils/actionKeys.ts` — `single`, `byToken`, `byCreditManager`, `byCreditManagerAndToken`, `byAdapter`, `paramsKey`, `resource`, `requiresAsset`, `requiresCreditManager`, `requiresCollateral` |
-| Name or move a credit manager target | `actions/creditManagerTargets.ts` — `creditManagerTargetSchema`, `creditSuiteRef`, `BUNDLE_TARGET`, `retargetCreditManager`, `isSameTarget` |
-| Check a collateral token an action configures | `actions/utils/checkHelpers.ts` — `targetCollateral`, `liquidationThresholdDiagnostics`, `noOp` |
-| Write a configurator action | `configurator-actions/configuratorActionHelpers.ts` — `roleHolders`, `holdsRole`, `updateRoleHolders`, `roleLabel`, `resolveTreasurySplitter`, `treasurySplitter` |
-| Write an adapter plugin | `plugins/adapters/adapterPluginHelpers.ts` — `deployState`, `sdkState`, `plainAdapter`, `adapterDeployParams`, `resolveTargetTokens`, `readAddress(es)` |
-| Write an adapter action | `plugins/adapters/adapterActionHelpers.ts` — `adapterActionSchema`, `adapterAbi`, `adapterBatch`, `lowerAddresses`, `adapterActionKeys`, `adapterDiagnostics`, `updateActionAdapter` |
-| Share one lazy async value | `session/SharedPromise.ts` — `SharedPromise` (a rejection is not cached) |
-| Read an executed fork back | `simulation/forkReads.ts` — `attachForkSdk`, `readFailures` |
-| Small shared pieces | `utils/errorMessage.ts`, `constants.ts` (`POOL_CREATION_DEPOSIT`), `state/market/isCreditManagerExpired.ts` |
+| Need                                                               | Use                                                                                                                                                                                                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Normalize or compare addresses                                     | `utils/addressUtils.ts` — `lowerAddress`, `isSameAddress`, `uniqueAddresses`                                                                                                                            |
+| Encode an action's payload call                                    | `actions/utils/configureCalls.ts` — `configurePool`, `configureCreditManager`, `configurePriceOracle`, `configureRateKeeper`, `configureLossPolicy`, `configureAdapter`                                 |
+| Memoize `resolve` results                                          | `executor/ResolveCache.ts` — `ResolveCache`; pass one to `MarketExecutor`/`ConfigurationExecutor` (a session shares one)                                                                                |
+| Bind the address provider, price feed store or Bytecode Repository | `actions/utils/systemContracts.ts` — `addressProvider`, `priceFeedStore`, `bytecodeRepository` (fixed addresses; never look them up)                                                                    |
+| Convert a human-scale amount                                       | `actions/builderContext.ts` — `convertUnderlyingAmount`, `convertTokenAmount`                                                                                                                           |
+| Convert a percentage                                               | `convertPercent` from `src/permissionless/utils/format.ts` (rounds; never `Math.floor(x * 100)`)                                                                                                        |
+| Bound a numeric param                                              | `validationSchemas.ts` — `uintSchema(bits)`, `nonNegativeNumberSchema`, `refineLiquidationFees`                                                                                                         |
+| Project an action onto `MarketState`                               | `updateCreditManagerState` / `updateCollateralToken`, `updateMarketAsset`, `updateAdapterState`, `updateRateKeeperState`, `updateLossPolicyState`                                                       |
+| Say what an action configures and needs                            | `actions/utils/actionKeys.ts` — `single`, `byToken`, `byCreditManager`, `byCreditManagerAndToken`, `byAdapter`, `paramsKey`, `resource`, `requiresAsset`, `requiresCreditManager`, `requiresCollateral` |
+| Name or move a credit manager target                               | `actions/creditManagerTargets.ts` — `creditManagerTargetSchema`, `creditSuiteRef`, `BUNDLE_TARGET`, `retargetCreditManager`, `isSameTarget`                                                             |
+| Check a collateral token an action configures                      | `actions/utils/checkHelpers.ts` — `targetCollateral`, `liquidationThresholdDiagnostics`, `noOp`                                                                                                         |
+| Write a configurator action                                        | `configurator-actions/configuratorActionHelpers.ts` — `roleHolders`, `holdsRole`, `updateRoleHolders`, `roleLabel`, `resolveTreasurySplitter`, `treasurySplitter`                                       |
+| Write an adapter plugin                                            | `plugins/adapters/adapterPluginHelpers.ts` — `deployState`, `sdkState`, `plainAdapter`, `adapterDeployParams`, `resolveTargetTokens`, `readAddress(es)`                                                 |
+| Write an adapter action                                            | `plugins/adapters/adapterActionHelpers.ts` — `adapterActionSchema`, `adapterAbi`, `adapterBatch`, `lowerAddresses`, `adapterActionKeys`, `adapterDiagnostics`, `updateActionAdapter`                    |
+| Share one lazy async value                                         | `session/SharedPromise.ts` — `SharedPromise` (a rejection is not cached)                                                                                                                                |
+| Read an executed fork back                                         | `simulation/forkReads.ts` — `attachForkSdk`, `readFailures`                                                                                                                                             |
+| Small shared pieces                                                | `utils/errorMessage.ts`, `constants.ts` (`POOL_CREATION_DEPOSIT`), `state/market/isCreditManagerExpired.ts`                                                                                             |
 
 ### Adding an action
 
@@ -955,10 +1018,13 @@ export const pauseCreditManagerActionData: MarketScopedDefinition<PauseCreditMan
       updateCreditManagerState({
         state,
         creditManager: params.creditManager,
-        update: (cm) => ({ ...cm, paused: true }),
+        update: cm => ({ ...cm, paused: true }),
       }),
     encode: ({ ctx, params }) =>
-      configureCreditManager(ctx, params.creditManager, { functionName: "pause", args: [] }),
+      configureCreditManager(ctx, params.creditManager, {
+        functionName: "pause",
+        args: [],
+      }),
     key: byCreditManager,
     requires: requiresCreditManager,
   });
@@ -1031,13 +1097,18 @@ export const daiUsdsAdapterPlugin = defineAdapterPlugin<
   type: "DAI_USDS_EXCHANGE",
   name: "DAI USDS Exchange",
   description: "Adapter for SKY Dai/USDS Exchange",
-  getDefaultParams: () => ({ type: "DAI_USDS_EXCHANGE", version: 310, target: "0x…" }),
+  getDefaultParams: () => ({
+    type: "DAI_USDS_EXCHANGE",
+    version: 310,
+    target: "0x…",
+  }),
   isEditable: false,
   allowGas: 950_000, // gas of CREDIT::allowAdapter deploying it; got 915,913
-  ...plainAdapter("DAI_USDS_EXCHANGE"),              // stateSchema, getDeployState, getStateFromSDK
-  getDeployParams: (args) => adapterDeployParams(args), // extra constructor args go in a second argument
-  deployParamsSchema: plainDeployParamsSchema<DaiUsdsAdapterDeployParams>("DAI_USDS_EXCHANGE"),
-  resolveValidation: (args) =>
+  ...plainAdapter("DAI_USDS_EXCHANGE"), // stateSchema, getDeployState, getStateFromSDK
+  getDeployParams: args => adapterDeployParams(args), // extra constructor args go in a second argument
+  deployParamsSchema:
+    plainDeployParamsSchema<DaiUsdsAdapterDeployParams>("DAI_USDS_EXCHANGE"),
+  resolveValidation: args =>
     resolveTargetTokens(args, () =>
       readAddresses(args.client, [
         getter(args.params.target, "dai"),
@@ -1148,9 +1219,9 @@ const usdc = session.market({ pool: USDC_POOL }).addAction(registerNft);
 const rwa = session.newMarket(rwaParams).addAction(suiteUsingNft);
 const gip = session.merge([usdc, rwa]);
 
-const preview = await gip.preview({ eta });  // preview.markets[i] is builders[i]'s MarketPreview
+const preview = await gip.preview({ eta }); // preview.markets[i] is builders[i]'s MarketPreview
 const plan = await gip.build({ author, eta });
-const result = await gip.simulate();         // session created with fork: { rpcUrl }
+const result = await gip.simulate(); // session created with fork: { rpcUrl }
 ```
 
 Markets share nothing but configurator periphery, so they execute one after another

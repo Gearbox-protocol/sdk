@@ -14,11 +14,11 @@ Both `execute.buildTx` and `GearboxAPI.opportunities.requestOpeningData` reject 
 
 The SDK matches the Problem Details `type` directly against the codes below. Unknown types use the generic signing error.
 
-| Kind | Trigger |
-| --- | --- |
-| `denied` | The signer reports `opening-denied`. |
-| `marketPaused` | The signer reports `daily-opening-limit` for this wallet and credit manager. |
-| `securityCheck` | The signer reports `recent-inflow`, `aml-score-pending` or `screening-deferred`. The description identifies recent funds only for `recent-inflow`. |
-| `generic` | Other signing failures, including gateway throttling, unknown or malformed bodies, timeouts, a missing or malformed encoded payload, and threshold errors reported by the signer. |
+| Kind            | Trigger                                                                                                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `denied`        | The signer reports `opening-denied`.                                                                                                                                              |
+| `marketPaused`  | The signer reports `daily-opening-limit` for this wallet and credit manager.                                                                                                      |
+| `securityCheck` | The signer reports `recent-inflow`, `aml-score-pending` or `screening-deferred`. The description identifies recent funds only for `recent-inflow`.                                |
+| `generic`       | Other signing failures, including gateway throttling, unknown or malformed bodies, timeouts, a missing or malformed encoded payload, and threshold errors reported by the signer. |
 
 For an HTTP failure, `error instanceof OpeningSignerError` exposes the HTTP status, original body, `problemType` as sent, request ID and parsed `retryAfterSeconds` when available. A retry interval can be seconds or an HTTP date. The SDK returns the failure immediately so the caller can show the decision. Transport exceptions retain their diagnostic classes and causes.
