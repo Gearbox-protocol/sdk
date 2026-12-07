@@ -63,8 +63,10 @@ import type {
   PermissionlessAssetQuota,
   PermissionlessAssetSummary,
   PermissionlessIndexedPriceFeedDetails,
+  PermissionlessIndexedPriceFeedMarket,
   PermissionlessMarketSlot,
   PermissionlessPriceFeedDetails,
+  PermissionlessPriceFeedMarket,
   PermissionlessPriceFeedStore,
   PriceFeedArgs,
   PriceFeedDecimals,
@@ -229,8 +231,10 @@ export class PermissionlessOracles extends AbstractOffchainNamespace {
    * A feed the store does not carry is read off the chain instead, through
    * the PriceFeedCompressor, and answered with `inStore: false`: its type,
    * version and description are the chain's, while what only the store knows
-   * — who deployed it, its staleness period, the assets it may price and the
-   * markets it fills — is answered as unknown or empty.
+   * — who deployed it, its staleness period and the assets it may price — is
+   * answered as unknown or empty. The markets it fills are still found, in
+   * the chain's slot table: a market keeps pricing with a feed the store has
+   * dropped, and that is exactly the case worth seeing.
    *
    * @throws When neither the store nor the chain knows the feed. A private
    * draft is not here — it lives in whichever app wrote it.
@@ -257,28 +261,81 @@ export class PermissionlessOracles extends AbstractOffchainNamespace {
         chainId,
         priceFeed: onchainPriceFeed(node),
         assets: [],
-        markets: [],
+        markets: await this.#withStalenessPeriods(
+          chainId,
+          feed,
+          await this.#slotsHeldBy(chainId, feed),
+        ),
         inStore: false,
       };
     }
 
-    const periods = await this.#stalenessPeriods(
-      chainId,
-      feed,
-      indexed.markets,
-    );
-
     return {
       ...indexed,
-      markets: indexed.markets.map(market => ({
-        ...market,
-        marketStalenessPeriod:
-          periods.get(
-            slotKey(market.priceOracle, market.token, market.reserve),
-          ) ?? null,
-      })),
+      markets: await this.#withStalenessPeriods(chainId, feed, indexed.markets),
       inStore: true,
     };
+  }
+
+  /**
+   * The slots a feed holds, from the chain's whole slot table.
+   *
+   * For a feed the store does not carry: the backend's per-feed read only
+   * answers for store rows, while the slot table keeps every slot whatever it
+   * points at. Cut back to the per-feed row, so either way round the feed's
+   * markets come in the same shape.
+   *
+   * Failures are warnings and not errors, as for the rest of the chain read
+   * this stands in for: the feed itself was found, and a page about it is
+   * better off without its markets than without it.
+   */
+  async #slotsHeldBy(
+    chainId: number,
+    feed: Address,
+  ): Promise<PermissionlessIndexedPriceFeedMarket[]> {
+    let slots: PermissionlessMarketSlot[];
+    try {
+      slots = await this.slots({ chainId });
+    } catch (e) {
+      this.logger?.warn(
+        `could not read the market slots of chain ${chainId}, reporting no markets for price feed ${feed}: ${describe(e)}`,
+      );
+      return [];
+    }
+
+    return slots
+      .filter(slot => slot.priceFeed.toLowerCase() === feed)
+      .map(
+        ({
+          chainId: _chainId,
+          underlyingToken: _underlyingToken,
+          isShutdown: _isShutdown,
+          priceFeed: _priceFeed,
+          priceFeedName: _priceFeedName,
+          priceFeedInStore: _priceFeedInStore,
+          underlyingPriceFeed: _underlyingPriceFeed,
+          ...market
+        }) => market,
+      );
+  }
+
+  /**
+   * The feed's market rows, each with the period its oracle holds for the
+   * slot, see {@link PermissionlessPriceFeedMarket.marketStalenessPeriod}.
+   */
+  async #withStalenessPeriods(
+    chainId: number,
+    feed: Address,
+    markets: PermissionlessIndexedPriceFeedMarket[],
+  ): Promise<PermissionlessPriceFeedMarket[]> {
+    const periods = await this.#stalenessPeriods(chainId, feed, markets);
+    return markets.map(market => ({
+      ...market,
+      marketStalenessPeriod:
+        periods.get(
+          slotKey(market.priceOracle, market.token, market.reserve),
+        ) ?? null,
+    }));
   }
 
   /**
