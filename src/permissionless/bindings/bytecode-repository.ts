@@ -15,17 +15,40 @@ import {
 } from "viem";
 import { iBytecodeRepositoryAbi } from "../../abi/310/iBytecodeRepository.js";
 import type { RawTx } from "../../onchain/index.js";
-import { BaseContract, type ParsedCallArgs } from "../../onchain/index.js";
+import {
+  BaseContract,
+  json_stringify,
+  type ParsedCallArgs,
+} from "../../onchain/index.js";
 import type { Auditor } from "../core/auditor.js";
 import type {
   AuditEvent,
   Bytecode,
   DeploymentExtended,
 } from "../core/bytecode.js";
+import {
+  parseDegenNftDeployParams,
+  parseIrmDeployParams,
+  parseLossPolicyDeployParams,
+  parseRateKeeperDeployParams,
+} from "../plugins/index.js";
 import { BYTECODE_REPOSITORY } from "../utils/literals.js";
 import { normalizeSignature } from "../utils/signature.js";
 
 const abi = iBytecodeRepositoryAbi;
+
+/**
+ * Constructor params parsers by contract type domain, each one receives contract type postfix
+ */
+const deployParamsParsers = new Map<
+  string,
+  (postfix: string, version: number, data: Hex) => Record<string, string> | null
+>([
+  ["DEGEN_NFT", parseDegenNftDeployParams],
+  ["IRM", parseIrmDeployParams],
+  ["LOSS_POLICY", parseLossPolicyDeployParams],
+  ["RATE_KEEPER", parseRateKeeperDeployParams],
+]);
 
 export interface ComputeAddressArgs {
   contractType: string;
@@ -353,10 +376,20 @@ export class BytecodeRepositoryContract extends BaseContract<typeof abi> {
       }
       case "deploy": {
         const [contractType, version, constructorParams, salt] = params.args;
+        const type = hexToString(contractType, { size: 32 });
+        const [domain, postfix = ""] = type.split("::");
+        const parsedConstructorParams =
+          deployParamsParsers.get(domain)?.(
+            postfix,
+            Number(version),
+            constructorParams,
+          ) ?? null;
         return {
-          contractType: hexToString(contractType, { size: 32 }),
+          contractType: type,
           version: version.toString(),
-          constructorParams,
+          constructorParams: parsedConstructorParams
+            ? json_stringify(parsedConstructorParams)
+            : constructorParams,
           salt: hexToString(salt, { size: 32 }),
         };
       }

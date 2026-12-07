@@ -5,9 +5,13 @@ import type {
   SecuritizeRegisterMessage,
 } from "../../model/index.js";
 import { RWA_FACTORY_SECURITIZE } from "../../model/index.js";
+import { requestOpeningData } from "../../offchain/opportunities/openingApproval.js";
+import type { IOffchainOpportunities } from "../../offchain/opportunities/types.js";
+import { signatureOpeningGate } from "../../onchain/accounts/openingApproval.js";
 import type {
   AccountCalculatorOperation,
   OnchainSDK,
+  OpenCAProps,
   RawTx,
 } from "../../onchain/index.js";
 import {
@@ -26,13 +30,24 @@ import type {
   PrepareRequest,
 } from "./types.js";
 
+type OpeningSigner = Pick<IOffchainOpportunities, "requestOpeningData">;
+type OpeningArgs = Pick<OpenCAProps, "openingApproval" | "degenNFTData">;
+
 /**
  * {@inheritDoc IOpportunitiesExecute}
  **/
 export class ExecuteApi implements IOpportunitiesExecute {
   readonly #chainOf: ChainOf;
 
-  constructor(chainOf: ChainOf) {
+  readonly #signer: OpeningSigner;
+
+  constructor(
+    chainOf: ChainOf,
+    signer: OpeningSigner = {
+      requestOpeningData,
+    },
+  ) {
+    this.#signer = signer;
     this.#chainOf = chainOf;
   }
 
@@ -94,18 +109,38 @@ export class ExecuteApi implements IOpportunitiesExecute {
       );
     }
     const sdk = this.#chainOf(request.chainId);
+    if (request.kind === "pool") return poolTx(sdk, request);
+    if (request.kind === "account") return accountTx(sdk, request);
+    const opening = await this.#openingArgs(sdk, request);
     switch (request.kind) {
-      case "pool":
-        return poolTx(sdk, request);
       case "open":
-        return openTx(sdk, request);
+        return openTx(sdk, request, opening);
       case "openEmpty":
-        return openEmptyTx(sdk, request);
+        return openEmptyTx(sdk, request, opening);
       case "borrow":
-        return borrowTx(sdk, request);
-      case "account":
-        return accountTx(sdk, request);
+        return borrowTx(sdk, request, opening);
     }
+  }
+  async #openingArgs(
+    sdk: OnchainSDK,
+    request:
+      | OpenPrepareRequest
+      | OpenEmptyPrepareRequest
+      | BorrowPrepareRequest,
+  ): Promise<OpeningArgs> {
+    if (request.openingApproval)
+      return { openingApproval: request.openingApproval };
+    if (request.kind !== "openEmpty" && request.sim.data.state.creditAccount)
+      return {};
+
+    const { creditManager, wallet: accountOwner, chainId } = request;
+    if (!(await signatureOpeningGate(sdk, creditManager))) return {};
+    const degenNFTData = await this.#signer.requestOpeningData({
+      chainId,
+      creditManager,
+      accountOwner,
+    });
+    return { degenNFTData };
   }
 }
 
@@ -149,10 +184,12 @@ function poolTx(sdk: OnchainSDK, request: PoolPrepareRequest): RawTx {
 async function openTx(
   sdk: OnchainSDK,
   request: OpenPrepareRequest,
+  opening: OpeningArgs,
 ): Promise<RawTx> {
   const { creditManager, wallet, collateral, ethAmount, sim } = request;
   const { state } = sim.data;
   return sdk.accounts.openCA({
+    ...opening,
     creditManager,
     to: wallet,
     collateral,
@@ -179,8 +216,10 @@ async function openTx(
 function openEmptyTx(
   sdk: OnchainSDK,
   request: OpenEmptyPrepareRequest,
+  opening: OpeningArgs,
 ): Promise<RawTx> {
   return sdk.accounts.openCA({
+    ...opening,
     creditManager: request.creditManager,
     to: request.wallet,
     collateral: [],
@@ -207,6 +246,7 @@ function openEmptyTx(
 async function borrowTx(
   sdk: OnchainSDK,
   request: BorrowPrepareRequest,
+  opening: OpeningArgs,
 ): Promise<RawTx> {
   const { creditManager, wallet, ethAmount, sim } = request;
   const { state } = sim.data;
@@ -215,6 +255,7 @@ async function borrowTx(
     balance: state.collateral.value,
   };
   return sdk.accounts.openCA({
+    ...opening,
     creditManager,
     to: wallet,
     collateral: [collateral],

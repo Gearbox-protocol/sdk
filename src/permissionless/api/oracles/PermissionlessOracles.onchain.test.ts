@@ -60,10 +60,19 @@ function tree(...nodes: TreeNode[]): void {
   });
 }
 
-function sdk(): GearboxPermissionless {
+/** The store misses every feed, while the slot table answers with `slots`. */
+function slotTable(slots: unknown[]): void {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input =>
+    String(input).includes("/pfs/slots")
+      ? new Response(JSON.stringify({ data: slots }), { status: 200 })
+      : new Response("{}", { status: 404 }),
+  );
+}
+
+function sdk(client: object = {}): GearboxPermissionless {
   const permissionless = new GearboxPermissionless({ baseUrl: BASE_URL });
   vi.spyOn(permissionless.chains, "client").mockReturnValue(
-    {} as PublicClient<Transport, Chain>,
+    client as PublicClient<Transport, Chain>,
   );
   return permissionless;
 }
@@ -109,6 +118,68 @@ describe("oracles.feed off the chain", () => {
     });
   });
 
+  it("finds the markets the feed still holds in the slot table", async () => {
+    const market = {
+      market: "0x9396dcbf78fc526bb003665337c5e73b699571ef",
+      marketConfigurator: "0x00000000000000000000000000000000000000a1",
+      curatorName: "Curator",
+      marketName: "WETH Market",
+      underlyingSymbol: "WETH",
+      isUnderlying: false,
+      quotaLimit: 100,
+      quotaUsed: 10,
+      token: "0x7a4effd87c2f3c55ca251080b1343b605f327e3a",
+      tokenSymbol: "rstETH",
+      reserve: true,
+      priceOracle: "0x3b337ba109ba44d0d7684728bf503bcaaf76ef5a",
+    };
+    const slot = {
+      ...market,
+      chainId: CHAIN,
+      underlyingToken: "0x00000000000000000000000000000000000000b1",
+      isShutdown: false,
+      priceFeed: getAddress(FEED),
+      priceFeedName: "rstETH",
+      priceFeedInStore: false,
+      underlyingPriceFeed: null,
+    };
+    slotTable([
+      slot,
+      {
+        ...slot,
+        reserve: false,
+        priceFeed: CHILD,
+        priceFeedName: "rstETH (Chainlink ETH)",
+        priceFeedInStore: true,
+      },
+    ]);
+    const multicall = vi.fn().mockResolvedValue([
+      {
+        status: "success",
+        result: {
+          priceFeedMap: [
+            {
+              token: market.token,
+              reserve: true,
+              priceFeed: FEED,
+              stalenessPeriod: 86_400,
+            },
+          ],
+        },
+      },
+    ]);
+
+    const details = await sdk({ multicall }).oracles.feed({
+      chainId: CHAIN,
+      address: FEED,
+    });
+
+    expect(details.inStore).toBe(false);
+    expect(details.markets).toEqual([
+      { ...market, marketStalenessPeriod: 86_400 },
+    ]);
+  });
+
   it("names a type the compressor left empty as external", async () => {
     status(404);
     tree({ ...ROOT_NODE, contractType: "", underlyingFeeds: [] });
@@ -151,6 +222,77 @@ describe("oracles.feed off the chain", () => {
 
     await expect(
       sdk().oracles.feed({ chainId: CHAIN, address: FEED }),
+    ).rejects.toMatchObject({ status: 500 });
+    expect(contracts.readFeedTrees).not.toHaveBeenCalled();
+  });
+});
+
+describe("oracles.dependencies off the chain", () => {
+  it("walks a feed the backend has not indexed through the compressor", async () => {
+    status(404);
+
+    const tree = await sdk().oracles.dependencies({
+      chainId: CHAIN,
+      address: getAddress(FEED),
+    });
+
+    expect(contracts.readFeedTrees).toHaveBeenCalledWith(
+      expect.anything(),
+      COMPRESSOR,
+      [FEED],
+    );
+    expect(tree).toEqual({
+      name: "crvUSD/USDC Curve LP price feed",
+      type: "PRICE_FEED::CURVE_STABLE",
+      feedAddress: FEED,
+      dependencies: [
+        {
+          name: "USDC / USD",
+          type: "PRICE_FEED::EXTERNAL",
+          feedAddress: CHILD,
+          dependencies: [],
+        },
+      ],
+    });
+  });
+
+  it("names an undescribed feed after its address and cuts a cycle", async () => {
+    status(404);
+    tree(
+      { ...ROOT_NODE, description: " " },
+      { ...CHILD_NODE, underlyingFeeds: [FEED] },
+    );
+
+    const walked = await sdk().oracles.dependencies({
+      chainId: CHAIN,
+      address: FEED,
+    });
+
+    expect(walked.name).toBe(FEED);
+    expect(walked.dependencies).toEqual([
+      {
+        name: "USDC / USD",
+        type: "PRICE_FEED::EXTERNAL",
+        feedAddress: CHILD,
+        dependencies: [],
+      },
+    ]);
+  });
+
+  it("reports the backend's miss when the chain does not know the feed either", async () => {
+    status(404);
+    tree();
+
+    await expect(
+      sdk().oracles.dependencies({ chainId: CHAIN, address: FEED }),
+    ).rejects.toMatchObject({ name: "OffchainStatusError", status: 404 });
+  });
+
+  it("does not read the chain when the backend fails for another reason", async () => {
+    status(500);
+
+    await expect(
+      sdk().oracles.dependencies({ chainId: CHAIN, address: FEED }),
     ).rejects.toMatchObject({ status: 500 });
     expect(contracts.readFeedTrees).not.toHaveBeenCalled();
   });

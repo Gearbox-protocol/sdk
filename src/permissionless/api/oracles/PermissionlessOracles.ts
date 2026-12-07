@@ -35,7 +35,7 @@ import {
   toCap,
   totalQuotas,
 } from "./enrich.js";
-import { onchainPriceFeed } from "./onchain-feed.js";
+import { onchainPriceFeed, onchainPriceFeedData } from "./onchain-feed.js";
 import {
   assetDetailsSchema,
   assetSummariesSchema,
@@ -63,8 +63,10 @@ import type {
   PermissionlessAssetQuota,
   PermissionlessAssetSummary,
   PermissionlessIndexedPriceFeedDetails,
+  PermissionlessIndexedPriceFeedMarket,
   PermissionlessMarketSlot,
   PermissionlessPriceFeedDetails,
+  PermissionlessPriceFeedMarket,
   PermissionlessPriceFeedStore,
   PriceFeedArgs,
   PriceFeedDecimals,
@@ -229,8 +231,10 @@ export class PermissionlessOracles extends AbstractOffchainNamespace {
    * A feed the store does not carry is read off the chain instead, through
    * the PriceFeedCompressor, and answered with `inStore: false`: its type,
    * version and description are the chain's, while what only the store knows
-   * — who deployed it, its staleness period, the assets it may price and the
-   * markets it fills — is answered as unknown or empty.
+   * — who deployed it, its staleness period and the assets it may price — is
+   * answered as unknown or empty. The markets it fills are still found, in
+   * the chain's slot table: a market keeps pricing with a feed the store has
+   * dropped, and that is exactly the case worth seeing.
    *
    * @throws When neither the store nor the chain knows the feed. A private
    * draft is not here — it lives in whichever app wrote it.
@@ -257,42 +261,106 @@ export class PermissionlessOracles extends AbstractOffchainNamespace {
         chainId,
         priceFeed: onchainPriceFeed(node),
         assets: [],
-        markets: [],
+        markets: await this.#withStalenessPeriods(
+          chainId,
+          feed,
+          await this.#slotsHeldBy(chainId, feed),
+        ),
         inStore: false,
       };
     }
 
-    const periods = await this.#stalenessPeriods(
-      chainId,
-      feed,
-      indexed.markets,
-    );
-
     return {
       ...indexed,
-      markets: indexed.markets.map(market => ({
-        ...market,
-        marketStalenessPeriod:
-          periods.get(
-            slotKey(market.priceOracle, market.token, market.reserve),
-          ) ?? null,
-      })),
+      markets: await this.#withStalenessPeriods(chainId, feed, indexed.markets),
       inStore: true,
     };
   }
 
   /**
+   * The slots a feed holds, from the chain's whole slot table.
+   *
+   * For a feed the store does not carry: the backend's per-feed read only
+   * answers for store rows, while the slot table keeps every slot whatever it
+   * points at. Cut back to the per-feed row, so either way round the feed's
+   * markets come in the same shape.
+   *
+   * Failures are warnings and not errors, as for the rest of the chain read
+   * this stands in for: the feed itself was found, and a page about it is
+   * better off without its markets than without it.
+   */
+  async #slotsHeldBy(
+    chainId: number,
+    feed: Address,
+  ): Promise<PermissionlessIndexedPriceFeedMarket[]> {
+    let slots: PermissionlessMarketSlot[];
+    try {
+      slots = await this.slots({ chainId });
+    } catch (e) {
+      this.logger?.warn(
+        `could not read the market slots of chain ${chainId}, reporting no markets for price feed ${feed}: ${describe(e)}`,
+      );
+      return [];
+    }
+
+    return slots
+      .filter(slot => slot.priceFeed.toLowerCase() === feed)
+      .map(
+        ({
+          chainId: _chainId,
+          underlyingToken: _underlyingToken,
+          isShutdown: _isShutdown,
+          priceFeed: _priceFeed,
+          priceFeedName: _priceFeedName,
+          priceFeedInStore: _priceFeedInStore,
+          underlyingPriceFeed: _underlyingPriceFeed,
+          ...market
+        }) => market,
+      );
+  }
+
+  /**
+   * The feed's market rows, each with the period its oracle holds for the
+   * slot, see {@link PermissionlessPriceFeedMarket.marketStalenessPeriod}.
+   */
+  async #withStalenessPeriods(
+    chainId: number,
+    feed: Address,
+    markets: PermissionlessIndexedPriceFeedMarket[],
+  ): Promise<PermissionlessPriceFeedMarket[]> {
+    const periods = await this.#stalenessPeriods(chainId, feed, markets);
+    return markets.map(market => ({
+      ...market,
+      marketStalenessPeriod:
+        periods.get(
+          slotKey(market.priceOracle, market.token, market.reserve),
+        ) ?? null,
+    }));
+  }
+
+  /**
    * One feed as the PriceFeedCompressor reads it, or nothing when the chain
    * cannot be read or the compressor does not know the feed.
-   *
-   * Failures are warnings and not errors: this only ever stands in for a
-   * store that did not have the feed, and the caller reports that miss
-   * rather than whatever kept the chain from answering in its place.
    */
   async #onchainNode(
     chainId: number,
     feed: Address,
   ): Promise<TreeNode | undefined> {
+    return (await this.#onchainNodes(chainId, feed))?.get(feed);
+  }
+
+  /**
+   * Every node of the tree under one feed as the PriceFeedCompressor walks
+   * it, or nothing when the chain cannot be read.
+   *
+   * Failures are warnings and not errors: this only ever stands in for a
+   * store that did not have the feed, and the caller reports that miss
+   * rather than whatever kept the chain from answering in its place.
+   */
+  async #onchainNodes(
+    chainId: number,
+    feed: Address,
+  ): Promise<Map<Address, TreeNode> | undefined> {
     try {
       const client = this.#chains.client(chainId);
       const compressor = await new AddressProviderContract(
@@ -303,7 +371,7 @@ export class PermissionlessOracles extends AbstractOffchainNamespace {
         return undefined;
       }
       const { nodes } = await readFeedTrees(client, compressor, [feed]);
-      return nodes.get(feed);
+      return nodes;
     } catch (e) {
       this.logger?.warn(
         `could not read price feed ${feed} off chain ${chainId}: ${describe(e)}`,
@@ -730,21 +798,38 @@ export class PermissionlessOracles extends AbstractOffchainNamespace {
    * composite feed's children are rarely in the store themselves, and a tree
    * that stopped at the first of them would not be one.
    *
+   * A feed the backend has not indexed at all is walked through the
+   * PriceFeedCompressor instead, the same way {@link feed} reads it.
+   *
    * ```ts
    * const tree = await permissionless.oracles.dependencies({
    *   chainId: 1,
    *   address: feed,
    * });
    * ```
+   *
+   * @throws When neither the backend nor the chain knows the feed.
    **/
   public async dependencies({
     chainId,
     address,
   }: PriceFeedArgs): Promise<PriceFeedData> {
-    return this.getData({
-      path: `/pfs/${chainId}/price-feed/${address}/graph`,
-      schema: priceFeedDataSchema,
-    });
+    try {
+      return await this.getData({
+        path: `/pfs/${chainId}/price-feed/${address}/graph`,
+        schema: priceFeedDataSchema,
+      });
+    } catch (e) {
+      const feed = address.toLowerCase() as Address;
+      const nodes = isNotFound(e)
+        ? await this.#onchainNodes(chainId, feed)
+        : undefined;
+      const tree = nodes && onchainPriceFeedData(nodes, feed);
+      if (!tree) {
+        throw e;
+      }
+      return tree;
+    }
   }
 
   /**

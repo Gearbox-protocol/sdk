@@ -9,6 +9,7 @@ import {
   ResourceNotFoundRpcError,
   ResourceUnavailableRpcError,
   RpcError,
+  RpcRequestError,
   type Transport,
   type TransportConfig,
   withRetry,
@@ -306,7 +307,7 @@ export class RevolverTransport
         return resp as any;
       } catch (e) {
         error = error ?? (e as Error);
-        if (e instanceof RpcError || e instanceof HttpRequestError) {
+        if (isProviderFailure(e)) {
           const reqTransport = this.#requests.get(r);
           if (reqTransport === this.#selector.transportName()) {
             await this.rotate(e);
@@ -374,6 +375,15 @@ export class RevolverTransport
   get #logger(): ILogger | undefined {
     return this.#config.logger;
   }
+}
+
+// viem leaves unknown codes from non-2xx responses as RpcRequestError, whose `status` is set only for non-2xx
+function isProviderFailure(e: unknown): e is BaseError {
+  return (
+    e instanceof RpcError ||
+    e instanceof HttpRequestError ||
+    (e instanceof RpcRequestError && e.status !== undefined)
+  );
 }
 
 const retryCodes = new Set<number>([

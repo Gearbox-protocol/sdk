@@ -1,0 +1,124 @@
+name: AI review
+
+# pull_request_target runs this file, the prompt, the schema and post-comment.sh
+# from master, so a pull request cannot change how it is reviewed. The PR head
+# is checked out as data for Codex to read and is never executed.
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] no PR code is executed; see the ai-review job
+    types: [opened, reopened, synchronize]
+    # A branch filter rather than a job `if`: a skipped job satisfies a required
+    # check, so a PR retargeted from next to master would merge unreviewed. With
+    # the filter, the AI checks stay "Expected" until this workflow runs.
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ai-review
+    permissions:
+      contents: read
+    outputs:
+      review: ${{ steps.codex.outputs.final-message }}
+
+    steps:
+      # This trigger hands secrets to fork runs too. Fails rather than skips,
+      # because a skipped job satisfies a required check.
+      - name: Refuse pull requests from forks
+        if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          echo "::error::AI review does not run on fork pull requests; push the branch to this repository"
+          exit 1
+
+      # No ref, so this is master under this trigger.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          sparse-checkout: .github/ai-review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # The PR head, as data. Full history, so the merge base with master resolves.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Without origin/master the prompt's diff errors inside Codex, which could then report no findings.
+      - name: Check the merge base resolves
+        run: git -C pr merge-base origin/master HEAD
+
+      # No step after this one may need sudo: drop-sudo is irreversible for the job.
+      - uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
+        id: codex
+        with:
+          openai-api-key: ${{ secrets.CODEX_API_KEY }}
+          codex-version: "0.172.0"
+          prompt-file: ${{ github.workspace }}/trusted/.github/ai-review/prompt.md
+          output-schema-file: ${{ github.workspace }}/trusted/.github/ai-review/schema.json
+          working-directory: ${{ github.workspace }}/pr
+          # Dependabot has no write access, so the action's actor check would fail its PRs.
+          allow-bot-users: "dependabot[bot]"
+          permission-profile: ":read-only"
+          safety-strategy: drop-sudo
+          model: "gpt-6-astra"
+          effort: xhigh
+          # --ephemeral: no session files are left on the runner.
+          # project_doc_max_bytes=0: an AGENTS.md added by the PR is not loaded as
+          #   trusted instructions.
+          # web_search disabled: the review needs no web access, and a search query
+          #   is a way to send data out.
+          codex-args: '["--ephemeral", "-c", "project_doc_max_bytes=0", "-c", "web_search=\"disabled\""]'
+
+  ai-review-comment:
+    needs: ai-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # post the review comment
+    outputs:
+      has_findings: ${{ steps.findings.outputs.has_findings }}
+
+    steps:
+      # No ref, so post-comment.sh comes from master.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ai-review
+          sparse-checkout-cone-mode: false
+
+      - name: Post or update the review comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW: ${{ needs.ai-review.outputs.review }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/ai-review/post-comment.sh
+
+      - name: Check for findings
+        id: findings
+        env:
+          REVIEW: ${{ needs.ai-review.outputs.review }}
+        run: echo "has_findings=$(jq '.findings | length > 0' <<<"$REVIEW")" >> "$GITHUB_OUTPUT"
+
+  # Approving this job accepts the findings; rejecting it fails the check.
+  # Skipped on a clean review, which a required check counts as passing, so
+  # `ai-review` and `ai-review-comment` have to be required alongside it.
+  ai-review-ack:
+    needs: ai-review-comment
+    if: ${{ needs.ai-review-comment.outputs.has_findings == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ai-review-ack
+
+    steps:
+      - run: echo "Findings accepted."

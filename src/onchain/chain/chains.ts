@@ -8,7 +8,6 @@ import {
   bsc,
   etherlink,
   hemi,
-  lisk,
   mainnet,
   megaeth,
   monad,
@@ -133,7 +132,6 @@ export const SUPPORTED_NETWORKS = [
   "WorldChain",
   "Etherlink",
   "Hemi",
-  "Lisk",
   "Plasma",
   "Somnia",
 ] as const;
@@ -248,6 +246,8 @@ export const chains: Record<NetworkType, GearboxChain> = {
         "0x119f75D5AC5739Ae49ffC46117a20654793A9b18",
         "0xb46edf298989F0F106EDD80E4ae8f59a13531dB4",
         "0xd98e31C67c7C21f233C37c9AC9Ae656dcb0d5d25",
+        "0x72CCB97cbdC40f8fb7FFA42Ed93AE74923547200", // cp0x wstETH
+        "0xf00B548f1b69cB5EE559d891E03A196FB5101d4A", // cp0x WETH
       ]),
       sunsetStrategies: new AddressSet([
         "0x1840056a2bdbe949e017a3716e3fdd4a0d327bf0",
@@ -552,20 +552,6 @@ export const chains: Record<NetworkType, GearboxChain> = {
         address: "0xcA11bde05977b3631167028862bE2a173976CA11",
         blockCreated: 484490,
       },
-    },
-    gasLimit: 550_000_000n,
-  }),
-  Lisk: defineChain({
-    ...lisk,
-    network: "Lisk",
-    defaultMarketConfigurators: AddressMap.fromRecord<CuratorName>({
-      "0x25778dbf0e56b7feb8358c4aa2f6f9e19a1c145a": "Re7",
-    }),
-    rwaFactories: [] as Address[],
-    isPublic: true,
-    wellKnownToken: {
-      address: "0xF242275d3a6527d877f2c927a82D9b057609cc71",
-      symbol: "USDC.e",
     },
     gasLimit: 550_000_000n,
   }),

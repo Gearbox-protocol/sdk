@@ -205,9 +205,11 @@ export interface PermissionlessPriceFeedDetails
   /**
    * Whether the answer is the store's.
    *
-   * `false` is a deployed feed the store never added, read off the chain
+   * `false` is a deployed feed the store does not carry, read off the chain
    * instead: `deployedBy` is the zero address, `stalenessPeriod` is 0, and
-   * `assets` and `markets` are empty, because all of them are store rows.
+   * `assets` is empty, because all of them are store rows. `markets` is
+   * still the slots the feed holds, which the index keeps whether or not the
+   * store carries the feed.
    */
   inStore: boolean;
 }

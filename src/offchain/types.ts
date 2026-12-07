@@ -10,6 +10,8 @@ export interface GearboxAPIOptions {
    * network labels converts with {@link toChainIds}.
    **/
   chainIds: ChainId[];
+  /** Full opening-signatures URL. Set to null to disable opening-signature requests. */
+  openingSignerUrl?: string | null;
   /**
    * Base URL of the Gearbox backend, without a trailing slash.
    *

@@ -13,11 +13,17 @@ export class OffchainStatusError extends OffchainTransportError {
    **/
   declare public readonly status: number;
 
-  constructor(url: string, status: number, body?: string) {
-    super(`The Gearbox backend answered ${status}.`, {
+  constructor(
+    url: string,
+    status: number,
+    body?: string,
+    shortMessage = `The Gearbox backend answered ${status}.`,
+    details = backendMessage(body),
+  ) {
+    super(shortMessage, {
       url,
       status,
-      details: backendMessage(body),
+      details,
     });
   }
 }

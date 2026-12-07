@@ -8,19 +8,19 @@ Code: [`src/onchain/accounts/intents`](../../src/onchain/accounts/intents). Publ
 surface: `sdk.opportunities.prepare` (see
 [`src/sdk/prepare`](../../src/sdk/prepare)).
 
-| Intent            | Public API                     | Planner                  | Debt    | Graph                                     |
-| ----------------- | ------------------------------ | ------------------------ | ------- | ----------------------------------------- |
-| —                 | `prepare.openEmptyCreditAccount` | —                     | none    | [empty-account.md](./empty-account.md)     |
-| —                 | `prepare.openNewStrategy`     | `buildOpenStrategyState` | borrowed | [open-strategy.md](./open-strategy.md)     |
-| —                 | `prepare.borrow`              | `buildBorrowState`       | borrowed, then paid out | [borrow.md](./borrow.md)     |
-| `DEPOSIT`         | `prepare.depositStrategy`     | `planDeposit`            | grows   | [deposit.md](./deposit.md)                 |
-| `WITHDRAW`        | `prepare.withdrawStrategy`    | `planWithdraw`           | shrinks | [withdraw.md](./withdraw.md)               |
-| `REPAY`           | `prepare.repayStrategy`       | `planRepay`              | shrinks | [repay.md](./repay.md)                     |
-| `ADJUST_LEVERAGE` | `prepare.adjustLeverage`      | `planAdjustLeverage`     | changes | [adjust-leverage.md](./adjust-leverage.md) |
-| `ADD_COLLATERAL`  | `prepare.addCollateral`       | `planAddCollateral`      | fixed   | [add-collateral.md](./add-collateral.md)   |
-| `WITHDRAW_ASSET`  | `prepare.withdrawCollateral`  | `planWithdrawAsset`      | fixed   | [withdraw-asset.md](./withdraw-asset.md)   |
-| `UPDATE_QUOTA`    | `prepare.updateQuota`         | `planUpdateQuota`        | fixed   | [update-quota.md](./update-quota.md)       |
-| delayed halves    | the `delayed` branch of the two above, then `prepare.finalize` | `plan*Delayed`, `planFinish*` | varies | [delayed.md](./delayed.md) |
+| Intent            | Public API                                                     | Planner                       | Debt                    | Graph                                      |
+| ----------------- | -------------------------------------------------------------- | ----------------------------- | ----------------------- | ------------------------------------------ |
+| —                 | `prepare.openEmptyCreditAccount`                               | —                             | none                    | [empty-account.md](./empty-account.md)     |
+| —                 | `prepare.openNewStrategy`                                      | `buildOpenStrategyState`      | borrowed                | [open-strategy.md](./open-strategy.md)     |
+| —                 | `prepare.borrow`                                               | `buildBorrowState`            | borrowed, then paid out | [borrow.md](./borrow.md)                   |
+| `DEPOSIT`         | `prepare.depositStrategy`                                      | `planDeposit`                 | grows                   | [deposit.md](./deposit.md)                 |
+| `WITHDRAW`        | `prepare.withdrawStrategy`                                     | `planWithdraw`                | shrinks                 | [withdraw.md](./withdraw.md)               |
+| `REPAY`           | `prepare.repayStrategy`                                        | `planRepay`                   | shrinks                 | [repay.md](./repay.md)                     |
+| `ADJUST_LEVERAGE` | `prepare.adjustLeverage`                                       | `planAdjustLeverage`          | changes                 | [adjust-leverage.md](./adjust-leverage.md) |
+| `ADD_COLLATERAL`  | `prepare.addCollateral`                                        | `planAddCollateral`           | fixed                   | [add-collateral.md](./add-collateral.md)   |
+| `WITHDRAW_ASSET`  | `prepare.withdrawCollateral`                                   | `planWithdrawAsset`           | fixed                   | [withdraw-asset.md](./withdraw-asset.md)   |
+| `UPDATE_QUOTA`    | `prepare.updateQuota`                                          | `planUpdateQuota`             | fixed                   | [update-quota.md](./update-quota.md)       |
+| delayed halves    | the `delayed` branch of the two above, then `prepare.finalize` | `plan*Delayed`, `planFinish*` | varies                  | [delayed.md](./delayed.md)                 |
 
 ## The pipeline every intent walks
 
@@ -76,19 +76,19 @@ this folder signs or sends.
 A planner emits steps; the realiser turns each into an operation with the
 calldata that performs it.
 
-| Step          | Operation                              | Facade / adapter call                                  | Notes                                                                     |
-| ------------- | -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `add`         | `addCollateral`                        | `addCollateral` (`…WithPermit` when a permit exists)   | native coin rides along as `value`                                        |
-| `borrow`      | `increaseDebt`                         | `increaseDebt(amount)`                                 | guarded by pool liquidity, debt limit, per-block cap                      |
-| `repay`       | `decreaseDebt`                         | `decreaseDebt(amount)` or `decreaseDebt(MAX_UINT256)`  | the sentinel whenever the payment covers the whole debt                    |
-| `convert`     | `swap` / `wrapRwaCollateral` / `unwrapRwaCollateral` | router path, or the market's RWA gateway   | identity (`from == to`) is dropped, `to` amount is the slippage floor      |
-| `closeAll`    | `swap` with many inputs                | router many-to-one path                                | every non-underlying balance in one route; only an exit uses it           |
-| `withdraw`    | `withdrawCollateral`                   | `withdrawCollateral(token, amount, to)`                | `all` flag encodes `MAX_UINT256`, i.e. "whatever the balance turns out to be" |
-| `sweep`       | `withdrawCollateral` per balance       | same, with the `all` flag                              | RWA wrapper is unwrapped first — it cannot leave the account              |
-| `clearQuotas` | `changeQuota`                          | `updateQuota(token, MIN_INT96)` per quoted token        | drops every quota; used by plans that end the loan                        |
-| `updateQuota` | `changeQuota`                          | `updateQuota(token, change, minQuota)`                  | one token's quota, to a target or sized to its balance; the closing update is skipped |
-| `request`     | `startDelayedWithdrawal`               | compressor-provided request calls                      | the phantom token stands in for the claim until it matures               |
-| `claim`       | `claimDelayedWithdrawal`               | compressor-provided claim calls                        | burns the phantom, credits the outputs                                    |
+| Step          | Operation                                            | Facade / adapter call                                 | Notes                                                                                 |
+| ------------- | ---------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `add`         | `addCollateral`                                      | `addCollateral` (`…WithPermit` when a permit exists)  | native coin rides along as `value`                                                    |
+| `borrow`      | `increaseDebt`                                       | `increaseDebt(amount)`                                | guarded by pool liquidity, debt limit, per-block cap                                  |
+| `repay`       | `decreaseDebt`                                       | `decreaseDebt(amount)` or `decreaseDebt(MAX_UINT256)` | the sentinel whenever the payment covers the whole debt                               |
+| `convert`     | `swap` / `wrapRwaCollateral` / `unwrapRwaCollateral` | router path, or the market's RWA gateway              | identity (`from == to`) is dropped, `to` amount is the slippage floor                 |
+| `closeAll`    | `swap` with many inputs                              | router many-to-one path                               | every non-underlying balance in one route; only an exit uses it                       |
+| `withdraw`    | `withdrawCollateral`                                 | `withdrawCollateral(token, amount, to)`               | `all` flag encodes `MAX_UINT256`, i.e. "whatever the balance turns out to be"         |
+| `sweep`       | `withdrawCollateral` per balance                     | same, with the `all` flag                             | RWA wrapper is unwrapped first — it cannot leave the account                          |
+| `clearQuotas` | `changeQuota`                                        | `updateQuota(token, MIN_INT96)` per quoted token      | drops every quota; used by plans that end the loan                                    |
+| `updateQuota` | `changeQuota`                                        | `updateQuota(token, change, minQuota)`                | one token's quota, to a target or sized to its balance; the closing update is skipped |
+| `request`     | `startDelayedWithdrawal`                             | compressor-provided request calls                     | the phantom token stands in for the claim until it matures                            |
+| `claim`       | `claimDelayedWithdrawal`                             | compressor-provided claim calls                       | burns the phantom, credits the outputs                                                |
 
 Balances are tracked in a running ledger, so each leg sees what the previous
 ones left: a swap only spends what the plan says, a repayment never exceeds the
@@ -97,13 +97,13 @@ balances the walk ends on.
 
 ## Sentinels
 
-| Value         | Where                                   | Meaning                                                                 |
-| ------------- | --------------------------------------- | ----------------------------------------------------------------------- |
-| `MAX_UINT256` | `WITHDRAW.amount`                       | take everything: sell the position whole, settle the loan, empty the account |
-| `MAX_UINT256` | `REPAY.amount`                          | settle the loan: charge the wallet the debt plus the interest margin      |
-| `MAX_UINT256` | `decreaseDebt` with `full: true`        | repay everything outstanding, interest since the quote included          |
-| `MAX_UINT256` | `withdrawCollateral`                    | hand over the whole balance, so a swap that beat its floor strands nothing |
-| `MIN_INT96`   | `updateQuota`                           | reset the quota rather than name an amount interest may have moved        |
+| Value         | Where                            | Meaning                                                                      |
+| ------------- | -------------------------------- | ---------------------------------------------------------------------------- |
+| `MAX_UINT256` | `WITHDRAW.amount`                | take everything: sell the position whole, settle the loan, empty the account |
+| `MAX_UINT256` | `REPAY.amount`                   | settle the loan: charge the wallet the debt plus the interest margin         |
+| `MAX_UINT256` | `decreaseDebt` with `full: true` | repay everything outstanding, interest since the quote included              |
+| `MAX_UINT256` | `withdrawCollateral`             | hand over the whole balance, so a swap that beat its floor strands nothing   |
+| `MIN_INT96`   | `updateQuota`                    | reset the quota rather than name an amount interest may have moved           |
 
 ## Math reference
 
@@ -111,17 +111,17 @@ Notation, all in underlying units: `C` collateral (own funds, `TVL − D`), `D`
 debt including accrued interest and fees, `L` total leverage scaled by
 `LEVERAGE_DECIMALS` (`300n` = 3x), so `TVL = C · L` and `D = C · (L − 1)`.
 
-| Formula                                                | Used by                              | Source                          |
-| ------------------------------------------------------ | ------------------------------------ | ------------------------------- |
-| `D = C · (L − 1)`                                      | open, adjust leverage, deposit at a target | `debtForLeverage`          |
-| `dD = D0 · dC / C0`                                    | deposit and withdraw at fixed leverage | `proportionalDebt`            |
-| `W_max`: largest `W` with `floor(D0 · W / C0) ≤ D0 − minDebt`, capped at `C0 − 1`, reported beside `C0` itself | `maxWithdraw`   | `maxProportionalWithdrawal` |
-| `D_settle = D · (1 + 10bps)`                           | `REPAY` with `MAX_UINT256`           | `SETTLE_MARGIN` in `plan.ts`    |
-| `debt == 0` or `minDebt ≤ debt ≤ maxDebt`              | every debt move                      | `assertDebtLimits`              |
-| `quota = floor(balanceInUnderlying · LT · (1 + reserve))`, rounded down to a `PERCENTAGE_FACTOR` step, increases capped by `2 · maxDebt` minus quota already bought | closing quota update | `calcQuotaUpdate`, `getQuotasForUpdate` |
-| `HF = Σ min(quotaᵤ, valueᵤ · LT) / debtᵤ`, balances at or below `DUST_THRESHOLD` ignored, `65535` when there is no debt | the collateral guard | `healthFactor` |
-| `A_max`: largest `A` with `HF` at or above `MIN_HF_LIMITED + 2` once `A` of one token leaves — the same `HF` above, at safe prices, solved for that balance | `maxWithdrawCollateral` | `calcMaxWithdrawCollateral` |
-| `D_max = min(min(quotaᵤ, valueᵤ · LT) / targetHF, maxBorrowAmount)`, priced into the payout token — the same `HF` at safe prices, solved for the debt a fresh account can carry | `maxBorrow` | `maxBorrow` |
+| Formula                                                                                                                                                                         | Used by                                    | Source                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------- |
+| `D = C · (L − 1)`                                                                                                                                                               | open, adjust leverage, deposit at a target | `debtForLeverage`                       |
+| `dD = D0 · dC / C0`                                                                                                                                                             | deposit and withdraw at fixed leverage     | `proportionalDebt`                      |
+| `W_max`: largest `W` with `floor(D0 · W / C0) ≤ D0 − minDebt`, capped at `C0 − 1`, reported beside `C0` itself                                                                  | `maxWithdraw`                              | `maxProportionalWithdrawal`             |
+| `D_settle = D · (1 + 10bps)`                                                                                                                                                    | `REPAY` with `MAX_UINT256`                 | `SETTLE_MARGIN` in `plan.ts`            |
+| `debt == 0` or `minDebt ≤ debt ≤ maxDebt`                                                                                                                                       | every debt move                            | `assertDebtLimits`                      |
+| `quota = floor(balanceInUnderlying · LT · (1 + reserve))`, rounded down to a `PERCENTAGE_FACTOR` step, increases capped by `2 · maxDebt` minus quota already bought             | closing quota update                       | `calcQuotaUpdate`, `getQuotasForUpdate` |
+| `HF = Σ min(quotaᵤ, valueᵤ · LT) / debtᵤ`, balances at or below `DUST_THRESHOLD` ignored, `65535` when there is no debt                                                         | the collateral guard                       | `healthFactor`                          |
+| `A_max`: largest `A` with `HF` at or above `MIN_HF_LIMITED + 2` once `A` of one token leaves — the same `HF` above, at safe prices, solved for that balance                     | `maxWithdrawCollateral`                    | `calcMaxWithdrawCollateral`             |
+| `D_max = min(min(quotaᵤ, valueᵤ · LT) / targetHF, maxBorrowAmount)`, priced into the payout token — the same `HF` at safe prices, solved for the debt a fresh account can carry | `maxBorrow`                                | `maxBorrow`                             |
 
 Prices come from the market oracle, RWA-aware (a wrapper and its asset convert
 1:1 up to decimals). A call that hands funds over is judged at **safe prices** —
@@ -146,13 +146,13 @@ and the floor it guarantees once slippage is allowed for. Both are used, for
 different things, and the walk keeps two ledgers so that neither has to stand in
 for the other:
 
-| | Floor | Expected |
-| --- | --- | --- |
-| The calls, and every amount in them | ✓ | |
-| The quota the update buys | ✓ | |
-| The guards (`assertCollateralised`) | ✓ | |
-| The forbidden-token and quota-need check | | ✓ |
-| The reported `OperationState` | | ✓ |
+|                                          | Floor | Expected |
+| ---------------------------------------- | ----- | -------- |
+| The calls, and every amount in them      | ✓     |          |
+| The quota the update buys                | ✓     |          |
+| The guards (`assertCollateralised`)      | ✓     |          |
+| The forbidden-token and quota-need check |       | ✓        |
+| The reported `OperationState`            |       | ✓        |
 
 The rule behind the split: anything the transaction promises the facade is
 promised on the floor, because that is the only outcome the route is willing to
@@ -199,25 +199,25 @@ on the error beside it — `error.maxDebt`, `error.token`. Beside those sits
 `error.state`, the partial projection above, so a form can keep showing the
 account while it explains why the operation was turned down.
 
-| Code                        | Raised when                                                                 | Fields |
-| --------------------------- | --------------------------------------------------------------------------- | ------ |
-| `debtOutOfRange`            | the resulting debt would sit outside `[minDebt, maxDebt]` and is not zero    | `requested`, `minDebt`, `maxDebt`, in underlying |
-| `leverageOutOfRange`        | target below 1x, or a deposit target that would require repaying            | `requested`, `min`, scaled by `LEVERAGE_DECIMALS` |
-| `insufficientBalance`       | non-positive amount, nothing to sell, net value already eaten by the debt   | `required`, `held`, `holderKind` where known |
-| `unsupportedCollateralToken`| deposit or repayment in a token the flow does not take, or a borrow whose payout is its own collateral | `token` |
-| `unsupportedTokenPair`      | no pool route for the requested pair, or the pathfinder found no path        | `from`, `to` where the market named one |
-| `noDelayedRoute`            | no redemption venue, a leverage move that settles at once, a withdrawal the tail cannot serve | `token` |
-| `multipleDelayedWithdrawals`| several venues for the source and nothing says which                        | `token`, `venues` |
-| `withdrawalInProgress`      | a redemption of the asset is already in flight                              | `inFlight` |
-| `noRecordedIntent`          | a claim naming no operation to resume                                       | — |
-| `creditManagerPaused` / `marketExpired` | the facade takes no multicall at all                             | `creditManager`, plus `expirationDate` |
-| `insufficientPoolLiquidity` | the pool cannot lend what the plan borrows in this block                    | `requested`, `available`, `limit`, in underlying |
-| `quotaLimitReached`         | no quota left for a token the plan wants to hold, or the token takes none    | `token`, plus `requested`/`available` **in underlying** — a quota is measured there, not in the token it is held against |
-| `forbiddenToken`            | the plan would grow the balance, or the quota, of a forbidden token         | `token` |
-| `quotaInactive`             | a quota update on a token the keeper charges no rate for                    | `token` |
-| `quotaUnchanged`            | a quota update that rounds to the quota the account already has             | `token`, `current`, `requested`, in underlying |
-| `quotaAboveMax`             | a target quota above the facade's per-token `maxQuota` (`2 · maxDebt`)       | `token`, `requested`, `maxQuota`, in underlying |
-| `insufficientCollateral`    | the projected health factor lands below 1.0                                 | `healthFactor`, `healthFactorThreshold`, `safePrices` |
+| Code                                    | Raised when                                                                                            | Fields                                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `debtOutOfRange`                        | the resulting debt would sit outside `[minDebt, maxDebt]` and is not zero                              | `requested`, `minDebt`, `maxDebt`, in underlying                                                                         |
+| `leverageOutOfRange`                    | target below 1x, or a deposit target that would require repaying                                       | `requested`, `min`, scaled by `LEVERAGE_DECIMALS`                                                                        |
+| `insufficientBalance`                   | non-positive amount, nothing to sell, net value already eaten by the debt                              | `required`, `held`, `holderKind` where known                                                                             |
+| `unsupportedCollateralToken`            | deposit or repayment in a token the flow does not take, or a borrow whose payout is its own collateral | `token`                                                                                                                  |
+| `unsupportedTokenPair`                  | no pool route for the requested pair, or the pathfinder found no path                                  | `from`, `to` where the market named one                                                                                  |
+| `noDelayedRoute`                        | no redemption venue, a leverage move that settles at once, a withdrawal the tail cannot serve          | `token`                                                                                                                  |
+| `multipleDelayedWithdrawals`            | several venues for the source and nothing says which                                                   | `token`, `venues`                                                                                                        |
+| `withdrawalInProgress`                  | a redemption of the asset is already in flight                                                         | `inFlight`                                                                                                               |
+| `noRecordedIntent`                      | a claim naming no operation to resume                                                                  | —                                                                                                                        |
+| `creditManagerPaused` / `marketExpired` | the facade takes no multicall at all                                                                   | `creditManager`, plus `expirationDate`                                                                                   |
+| `insufficientPoolLiquidity`             | the pool cannot lend what the plan borrows in this block                                               | `requested`, `available`, `limit`, in underlying                                                                         |
+| `quotaLimitReached`                     | no quota left for a token the plan wants to hold, or the token takes none                              | `token`, plus `requested`/`available` **in underlying** — a quota is measured there, not in the token it is held against |
+| `forbiddenToken`                        | the plan would grow the balance, or the quota, of a forbidden token                                    | `token`                                                                                                                  |
+| `quotaInactive`                         | a quota update on a token the keeper charges no rate for                                               | `token`                                                                                                                  |
+| `quotaUnchanged`                        | a quota update that rounds to the quota the account already has                                        | `token`, `current`, `requested`, in underlying                                                                           |
+| `quotaAboveMax`                         | a target quota above the facade's per-token `maxQuota` (`2 · maxDebt`)                                 | `token`, `requested`, `maxQuota`, in underlying                                                                          |
+| `insufficientCollateral`                | the projected health factor lands below 1.0                                                            | `healthFactor`, `healthFactorThreshold`, `safePrices`                                                                    |
 
 `insufficientCollateral`'s `healthFactor` is the factor the check compared: safe
 prices for a call that hands funds over, main prices otherwise. `safePrices` says
