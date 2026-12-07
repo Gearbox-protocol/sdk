@@ -1,0 +1,134 @@
+name: Check PR (master)
+
+# A branch filter rather than a job `if`: a skipped job satisfies a required
+# check, so a PR retargeted from next to master would merge unreviewed. With
+# the filter, the AI checks stay "Expected" until this workflow runs.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    needs: zizmor
+    permissions:
+      contents: read
+    uses: $/.github/workflows/checks.yml
+    secrets:
+      ALCHEMY_KEY_CI: ${{ secrets.ALCHEMY_KEY_CI }}
+      DRPC_KEY_CI: ${{ secrets.DRPC_KEY_CI }}
+
+  zizmor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No GitHub Advanced Security here, so findings go to annotations, not code scanning.
+      - uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          # Pinned, so a new audit cannot start failing releases with nothing changed here.
+          version: "1.32.0"
+          advanced-security: false
+          annotations: true
+
+  ai-review:
+    needs: checks
+    # Dependabot runs get no Actions secrets, and codex-action rejects the actor.
+    if: ${{ github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ai-review
+    permissions:
+      contents: read
+    outputs:
+      review: ${{ steps.codex.outputs.final-message }}
+
+    steps:
+      # Fork runs get no secrets. Fails rather than skips, because a skipped
+      # job satisfies a required check.
+      - name: Refuse pull requests from forks
+        if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          echo "::error::AI review does not run on fork pull requests; push the branch to this repository"
+          exit 1
+
+      # The default ref is the PR merge commit, so HEAD^1 is the base tip and
+      # `git diff HEAD^1 HEAD` is exactly what would land.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # No step after this one may need sudo: drop-sudo is irreversible for the job.
+      - uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
+        id: codex
+        with:
+          openai-api-key: ${{ secrets.CODEX_API_KEY }}
+          codex-version: "0.172.0"
+          prompt-file: .github/ai-review/prompt.md
+          output-schema-file: .github/ai-review/schema.json
+          permission-profile: ":read-only"
+          safety-strategy: drop-sudo
+          model: "gpt-6-astra"
+          effort: xhigh
+          # --ephemeral: no session files are left on the runner.
+          # project_doc_max_bytes=0: an AGENTS.md added by the PR is not loaded as
+          #   trusted instructions.
+          # web_search disabled: the review needs no web access, and a search query
+          #   is a way to send data out.
+          codex-args: '["--ephemeral", "-c", "project_doc_max_bytes=0", "-c", "web_search=\"disabled\""]'
+
+  ai-review-comment:
+    needs: ai-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # post the review comment
+    outputs:
+      has_findings: ${{ steps.findings.outputs.has_findings }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ai-review
+          sparse-checkout-cone-mode: false
+
+      - name: Post or update the review comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW: ${{ needs.ai-review.outputs.review }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/ai-review/post-comment.sh
+
+      - name: Check for findings
+        id: findings
+        env:
+          REVIEW: ${{ needs.ai-review.outputs.review }}
+        run: echo "has_findings=$(jq '.findings | length > 0' <<<"$REVIEW")" >> "$GITHUB_OUTPUT"
+
+  # Approving this job accepts the findings; rejecting it fails the check.
+  # Skipped on a clean review, which a required check counts as passing, so
+  # `ai-review` and `ai-review-comment` have to be required alongside it.
+  ai-review-ack:
+    needs: ai-review-comment
+    if: ${{ needs.ai-review-comment.outputs.has_findings == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ai-review-ack
+
+    steps:
+      - run: echo "Findings accepted."
