@@ -4,6 +4,7 @@ import {
   HttpRequestError,
   type PublicClient,
   RpcError,
+  RpcRequestError,
   type Transport,
 } from "viem";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -195,6 +196,46 @@ it("should rotate over transport in cooldown", async () => {
     "custom-2",
     expect.any(RpcError),
   );
+});
+
+it("should rotate on non-2xx response with unknown json rpc error code", async () => {
+  s1.break(
+    1000n,
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      error: { code: 10, message: "User balance exceeded" },
+    },
+    403,
+  );
+  const onRotateSuccess = vi.fn();
+  const client = createClient({ onRotateSuccess });
+
+  await expect(
+    client.request({ method: "eth_blockNumber" }),
+  ).resolves.toBeDefined();
+  expect(onRotateSuccess).toHaveBeenCalledWith(
+    "custom-0",
+    "custom-1",
+    expect.any(RpcRequestError),
+  );
+  expect(client.transport.currentTransportName()).toBe("custom-1");
+});
+
+it("should not rotate on 200 response with unknown json rpc error code", async () => {
+  s1.break(1000n, {
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: 3, message: "execution reverted" },
+  });
+  const onRotateSuccess = vi.fn();
+  const client = createClient({ onRotateSuccess });
+
+  await expect(client.request({ method: "eth_blockNumber" })).rejects.toThrow(
+    RpcRequestError,
+  );
+  expect(onRotateSuccess).not.toHaveBeenCalled();
+  expect(client.transport.currentTransportName()).toBe("custom-0");
 });
 
 // TODO: fails often, needs repair

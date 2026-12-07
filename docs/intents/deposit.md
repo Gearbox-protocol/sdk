@@ -84,12 +84,12 @@ one planner covers every "is the deposit already the position token" shape.
 
 ## Guards on the way out
 
-| Check                | Refusal                                  |
-| -------------------- | ---------------------------------------- |
-| pool can lend `dD`   | `insufficientPoolLiquidity`              |
-| `T` quotable, not forbidden | `quotaLimitReached`, `forbiddenToken` |
-| market quota headroom | `quotaLimitReached`                     |
-| HF of the projected state (main prices — nothing leaves) | `insufficientCollateral` |
+| Check                                                    | Refusal                               |
+| -------------------------------------------------------- | ------------------------------------- |
+| pool can lend `dD`                                       | `insufficientPoolLiquidity`           |
+| `T` quotable, not forbidden                              | `quotaLimitReached`, `forbiddenToken` |
+| market quota headroom                                    | `quotaLimitReached`                   |
+| HF of the projected state (main prices — nothing leaves) | `insufficientCollateral`              |
 
 ## Notes
 

@@ -1,3 +1,10 @@
+// Degen NFTs
+export {
+  type DegenNftType,
+  getDegenNftDeployParamsAbi,
+  parseDegenNftDeployParams,
+} from "./degen-nft/constructor-params-abi.js";
+
 // IRM
 export {
   getIrmDeployParamsAbi,

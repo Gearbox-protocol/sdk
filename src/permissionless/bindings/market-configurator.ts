@@ -74,7 +74,8 @@ const ADMIN_ROLE_IDS = new Set<string>(
   ].map(role => stringToHex(role, { size: 32 })),
 );
 
-function aclRoleKey(role: Hex): string {
+/** Key of `otherRoles`: the role name when `bytes32` is that name, else the id. **/
+export function aclRoleKey(role: Hex): string {
   const name = hexToString(role, { size: 32 });
   const id = role.toLowerCase();
   return stringToHex(name).padEnd(id.length, "0") === id ? name : id;

@@ -57,7 +57,7 @@ src/hooks/simulate/useSimulate.ts(460,14): error TS2345: Argument of type 'bigin
 src/hooks/simulate/useSimulate.ts(462,3): error TS2322: Type 'unknown' is not assignable to type 'bigint | undefined'.
 ```
 
-Grouped: `src/hooks/simulate/useSimulate.ts` (14), 
+Grouped: `src/hooks/simulate/useSimulate.ts` (14),
 `src/hooks/delayedWithdrawal/useClaimDelayedWithdrawal.ts` (7),
 `src/features/tx-preview/entry/TransactionConfirmFlow.tsx` (6),
 `src/hooks/sdk/index.tsx` (3), `src/hooks/execute/useExecute.spec.tsx` (2),

@@ -186,12 +186,12 @@ disagree with reality.
 
 ## Guards on the way out
 
-| Check                                    | Refusal                        |
-| ---------------------------------------- | ------------------------------ |
-| balance actually holds each leg's input  | `insufficientSourceBalance`    |
-| no phantom balance to sell (exit)        | `withdrawalInProgress`         |
-| nothing forbidden or unquotable grew     | `forbiddenToken`, `quotaLimitReached` |
-| HF at **safe prices** — funds leave      | `insufficientCollateral`, or `reservePriceLimited` where the main feed would have passed |
+| Check                                   | Refusal                                                                                  |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| balance actually holds each leg's input | `insufficientSourceBalance`                                                              |
+| no phantom balance to sell (exit)       | `withdrawalInProgress`                                                                   |
+| nothing forbidden or unquotable grew    | `forbiddenToken`, `quotaLimitReached`                                                    |
+| HF at **safe prices** — funds leave     | `insufficientCollateral`, or `reservePriceLimited` where the main feed would have passed |
 
 After an exit the debt is zero, so the health factor reports the no-debt
 sentinel and the check is trivially satisfied.

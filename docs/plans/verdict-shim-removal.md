@@ -33,7 +33,7 @@ codes and fields behind the same `SDKReturn` envelope.
   detectDelayedOperation.ts:84) + `return new PreviewSimulationError(...)`
   (simulate/errors.ts:81) + the direct call
   `UnsupportedOperationError(operation.operation)` (previewOperation.ts:127)
-  + the value re-export of the zapper alias (parse/errors.ts:6).
+  - the value re-export of the zapper alias (parse/errors.ts:6).
 - Narrowing via the shimmed `instanceof`: the six-way chain in
   `isPreviewVerdict` (previewOperation.ts:53-69) and the pass-through in
   `asPreviewSimulationError` (simulate/errors.ts:77).
@@ -162,16 +162,16 @@ Of which verification: 8 active min / 2 credits.
 ##### Results
 
 <!-- plan:results:D1-S1:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| VSR_101 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
-| VSR_102 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
-| VSR_103 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
-| VSR_104 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
-| VSR_105 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
-| VSR_106 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
-| VSR_108 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
-| VSR_107 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z | 11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| Task    | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                                                                    |
+| ------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VSR_101 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| VSR_102 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| VSR_103 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| VSR_104 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| VSR_105 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| VSR_106 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| VSR_108 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
+| VSR_107 | 3b570b421f2790cd50f4ae4e971a207af4e2f10a | 2026-08-30T12:39:12.865Z–2026-08-30T12:50:53.000Z |      11 / 12 min | unavailable: runner did not expose usage | Six errors declassed to interface+factory; hasInstance shims, as-aliases and new-raises gone; PreviewOperationError union + exported Object.hasOwn guard; 34 tests green, typecheck clean, grep-zero hasInstance. |
 <!-- plan:results:D1-S1:end -->
 <!-- plan:stage:D1-S1:end -->
 
@@ -204,11 +204,11 @@ Of which verification: 4 active min / 1 credits.
 ##### Results
 
 <!-- plan:results:D1-S2:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| VSR_201 | d1f18f29f94d3707d22f0eba11f07065fc49bcd5 | 2026-08-30T12:52:17.936Z–2026-08-30T12:55:23.000Z | 3 / 3 min | unavailable: runner did not expose usage | Retired term swept from src and MIGRATION.md; per-file fragment-built grep gate green (924 checks); migration docs count-tests green. |
-| VSR_202 | d1f18f29f94d3707d22f0eba11f07065fc49bcd5 | 2026-08-30T12:52:17.936Z–2026-08-30T12:55:23.000Z | 3 / 3 min | unavailable: runner did not expose usage | Retired term swept from src and MIGRATION.md; per-file fragment-built grep gate green (924 checks); migration docs count-tests green. |
-| VSR_203 | d1f18f29f94d3707d22f0eba11f07065fc49bcd5 | 2026-08-30T12:52:17.936Z–2026-08-30T12:55:23.000Z | 3 / 3 min | unavailable: runner did not expose usage | Retired term swept from src and MIGRATION.md; per-file fragment-built grep gate green (924 checks); migration docs count-tests green. |
+| Task    | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                        |
+| ------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| VSR_201 | d1f18f29f94d3707d22f0eba11f07065fc49bcd5 | 2026-08-30T12:52:17.936Z–2026-08-30T12:55:23.000Z |        3 / 3 min | unavailable: runner did not expose usage | Retired term swept from src and MIGRATION.md; per-file fragment-built grep gate green (924 checks); migration docs count-tests green. |
+| VSR_202 | d1f18f29f94d3707d22f0eba11f07065fc49bcd5 | 2026-08-30T12:52:17.936Z–2026-08-30T12:55:23.000Z |        3 / 3 min | unavailable: runner did not expose usage | Retired term swept from src and MIGRATION.md; per-file fragment-built grep gate green (924 checks); migration docs count-tests green. |
+| VSR_203 | d1f18f29f94d3707d22f0eba11f07065fc49bcd5 | 2026-08-30T12:52:17.936Z–2026-08-30T12:55:23.000Z |        3 / 3 min | unavailable: runner did not expose usage | Retired term swept from src and MIGRATION.md; per-file fragment-built grep gate green (924 checks); migration docs count-tests green. |
 <!-- plan:results:D1-S2:end -->
 <!-- plan:stage:D1-S2:end -->
 
@@ -236,9 +236,9 @@ Of which verification: 10 active min / 2 credits.
 ##### Results
 
 <!-- plan:results:D1-S3:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| VSR_301 | 5182511cf3ce9703dd7d7379e0e71e046c7603dc | 2026-08-30T12:55:56.043Z–2026-08-30T12:57:59.000Z | 2 / 2 min | unavailable: runner did not expose usage | Poison A (TS2741 at the map) and poison B (TS2353 at the map) quoted in the evidence, restored byte-exact; cold gate exit 0 — 126 test files, 2346 tests, typecheck clean. |
+| Task    | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                             |
+| ------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VSR_301 | 5182511cf3ce9703dd7d7379e0e71e046c7603dc | 2026-08-30T12:55:56.043Z–2026-08-30T12:57:59.000Z |        2 / 2 min | unavailable: runner did not expose usage | Poison A (TS2741 at the map) and poison B (TS2353 at the map) quoted in the evidence, restored byte-exact; cold gate exit 0 — 126 test files, 2346 tests, typecheck clean. |
 <!-- plan:results:D1-S3:end -->
 <!-- plan:stage:D1-S3:end -->
 <!-- plan:delivery:D1:end -->

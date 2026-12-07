@@ -13,7 +13,10 @@ One error system for the whole sdk. A new result catalog defines the single
 envelope every refusable function answers with:
 
 ```ts
-export interface SDKResult<T> { ok: true; data: T }
+export interface SDKResult<T> {
+  ok: true;
+  data: T;
+}
 export interface SDKError<E extends IGearboxError = IGearboxError> {
   ok: false;
   error: E;
@@ -63,24 +66,24 @@ export function sdkOk<T>(data: T): SDKResult<T>;
 export function sdkErr<E extends IGearboxError>(error: E): SDKError<E>;
 export function isSDKError<T, E extends IGearboxError>(
   r: SDKReturn<T, E>,
-): r is SDKError<E>;  // r.ok === false — trivial, but names the intent
+): r is SDKError<E>; // r.ok === false — trivial, but names the intent
 ```
 
 # Scope of the rewrite
 
 ## Tier 1 — prepare namespace (per-method unions from the audit trace)
 
-| method | E = | codes |
-|---|---|---|
-| deposit / withdraw / redeem | `LpError` | unsupportedTokenPair (1) |
-| addCollateral / withdrawCollateral | `CollateralError` | 6 plumbing codes |
-| repayStrategy | `RepayStrategyError` | 8 |
-| openNewStrategy | `OpenStrategyError` | 10 |
-| depositStrategy | `DepositStrategyError` | 11 |
-| withdrawStrategy | `WithdrawStrategyError` | 11 (no insufficientPoolLiquidity) |
-| adjustLeverage | `AdjustLeverageError` | 13 |
-| finalize | `FinalizeError` | 10 (only home of noRecordedIntent) |
-| max* / leverageBand / withdrawableCollaterals | — | not refusable, plain values |
+| method                                        | E =                     | codes                              |
+| --------------------------------------------- | ----------------------- | ---------------------------------- |
+| deposit / withdraw / redeem                   | `LpError`               | unsupportedTokenPair (1)           |
+| addCollateral / withdrawCollateral            | `CollateralError`       | 6 plumbing codes                   |
+| repayStrategy                                 | `RepayStrategyError`    | 8                                  |
+| openNewStrategy                               | `OpenStrategyError`     | 10                                 |
+| depositStrategy                               | `DepositStrategyError`  | 11                                 |
+| withdrawStrategy                              | `WithdrawStrategyError` | 11 (no insufficientPoolLiquidity)  |
+| adjustLeverage                                | `AdjustLeverageError`   | 13                                 |
+| finalize                                      | `FinalizeError`         | 10 (only home of noRecordedIntent) |
+| max* / leverageBand / withdrawableCollaterals | —                       | not refusable, plain values        |
 
 Signatures: `depositStrategy(...): Promise<SDKReturn<StrategyResult,
 DepositStrategyError>>`. Renames: `LpPlan/StrategyPlan/OpenStrategyPlan/
@@ -300,9 +303,9 @@ Of which verification: 3 active min / 1 credits.
 ##### Results
 
 <!-- plan:results:D1-S1:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| D1-S1-T1 | 634c8791f5c1dd668618ebcff28a20fdba5b11a5 | 2026-08-30T09:34:19.851Z–2026-08-30T09:35:26.000Z | 1 / 1 min | unavailable: runner did not expose usage | Seven contract scripts + agent:typecheck exposed; unrun in devDependencies; cold rm-rf install then RED-test and tsc both green. |
+| Task     | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                   |
+| -------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| D1-S1-T1 | 634c8791f5c1dd668618ebcff28a20fdba5b11a5 | 2026-08-30T09:34:19.851Z–2026-08-30T09:35:26.000Z |        1 / 1 min | unavailable: runner did not expose usage | Seven contract scripts + agent:typecheck exposed; unrun in devDependencies; cold rm-rf install then RED-test and tsc both green. |
 <!-- plan:results:D1-S1:end -->
 <!-- plan:stage:D1-S1:end -->
 
@@ -330,9 +333,9 @@ Of which verification: 4 active min / 1 credits.
 ##### Results
 
 <!-- plan:results:D1-S3:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| D1-S3-T1 | 33c87ef4ce423f2b712a16e9f12badb549d4669c | 2026-08-30T09:35:34.249Z–2026-08-30T09:37:55.000Z | 3 / 3 min | unavailable: runner did not expose usage | SDKReturn/SDKResult/SDKError with ok discriminant plus helpers; narrowing proven both directions at type and runtime; WithError removed from model; 41 model tests green. |
+| Task     | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                            |
+| -------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1-S3-T1 | 33c87ef4ce423f2b712a16e9f12badb549d4669c | 2026-08-30T09:35:34.249Z–2026-08-30T09:37:55.000Z |        3 / 3 min | unavailable: runner did not expose usage | SDKReturn/SDKResult/SDKError with ok discriminant plus helpers; narrowing proven both directions at type and runtime; WithError removed from model; 41 model tests green. |
 <!-- plan:results:D1-S3:end -->
 <!-- plan:stage:D1-S3:end -->
 
@@ -366,11 +369,11 @@ Of which verification: 10 active min / 2 credits.
 ##### Results
 
 <!-- plan:results:D1-S4:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| D1-S4-T1 | 0b55f1beed33093a37a44e8bf147d1f217c2d8b7 | 2026-08-30T09:38:05.789Z–2026-08-30T10:06:08.000Z | 26 / 28 min | unavailable: runner did not expose usage | Inline unions over AccountFlowError/OpenFlowError on every prepare signature; blanket PrepareError and DataResponse gone from prepare; *Result renames with block provenance via stateBlock(); execute on ok/isSDKError; 262 sdk tests + 1376 full unit green; whole-repo tsc clean; 13 exactness type-tests incl. negative preview-only probes; parity harness untouched and green. |
-| D1-S4-T2 | 0b55f1beed33093a37a44e8bf147d1f217c2d8b7 | 2026-08-30T09:38:05.789Z–2026-08-30T10:06:08.000Z | 26 / 28 min | unavailable: runner did not expose usage | Inline unions over AccountFlowError/OpenFlowError on every prepare signature; blanket PrepareError and DataResponse gone from prepare; *Result renames with block provenance via stateBlock(); execute on ok/isSDKError; 262 sdk tests + 1376 full unit green; whole-repo tsc clean; 13 exactness type-tests incl. negative preview-only probes; parity harness untouched and green. |
-| D1-S4-T3 | 0b55f1beed33093a37a44e8bf147d1f217c2d8b7 | 2026-08-30T09:38:05.789Z–2026-08-30T10:06:08.000Z | 26 / 28 min | unavailable: runner did not expose usage | Inline unions over AccountFlowError/OpenFlowError on every prepare signature; blanket PrepareError and DataResponse gone from prepare; *Result renames with block provenance via stateBlock(); execute on ok/isSDKError; 262 sdk tests + 1376 full unit green; whole-repo tsc clean; 13 exactness type-tests incl. negative preview-only probes; parity harness untouched and green. |
+| Task     | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1-S4-T1 | 0b55f1beed33093a37a44e8bf147d1f217c2d8b7 | 2026-08-30T09:38:05.789Z–2026-08-30T10:06:08.000Z |      26 / 28 min | unavailable: runner did not expose usage | Inline unions over AccountFlowError/OpenFlowError on every prepare signature; blanket PrepareError and DataResponse gone from prepare; *Result renames with block provenance via stateBlock(); execute on ok/isSDKError; 262 sdk tests + 1376 full unit green; whole-repo tsc clean; 13 exactness type-tests incl. negative preview-only probes; parity harness untouched and green. |
+| D1-S4-T2 | 0b55f1beed33093a37a44e8bf147d1f217c2d8b7 | 2026-08-30T09:38:05.789Z–2026-08-30T10:06:08.000Z |      26 / 28 min | unavailable: runner did not expose usage | Inline unions over AccountFlowError/OpenFlowError on every prepare signature; blanket PrepareError and DataResponse gone from prepare; *Result renames with block provenance via stateBlock(); execute on ok/isSDKError; 262 sdk tests + 1376 full unit green; whole-repo tsc clean; 13 exactness type-tests incl. negative preview-only probes; parity harness untouched and green. |
+| D1-S4-T3 | 0b55f1beed33093a37a44e8bf147d1f217c2d8b7 | 2026-08-30T09:38:05.789Z–2026-08-30T10:06:08.000Z |      26 / 28 min | unavailable: runner did not expose usage | Inline unions over AccountFlowError/OpenFlowError on every prepare signature; blanket PrepareError and DataResponse gone from prepare; *Result renames with block provenance via stateBlock(); execute on ok/isSDKError; 262 sdk tests + 1376 full unit green; whole-repo tsc clean; 13 exactness type-tests incl. negative preview-only probes; parity harness untouched and green. |
 <!-- plan:results:D1-S4:end -->
 <!-- plan:stage:D1-S4:end -->
 
@@ -408,13 +411,13 @@ Of which verification: 8 active min / 2 credits.
 ##### Results
 
 <!-- plan:results:D1-S5:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| D1-S5-T1 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z | 30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
-| D1-S5-T2 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z | 30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
-| D1-S5-T3 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z | 30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
-| D1-S5-T4 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z | 30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
-| D1-S5-T5 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z | 30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
+| Task     | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1-S5-T1 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z |      30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
+| D1-S5-T2 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z |      30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
+| D1-S5-T3 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z |      30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
+| D1-S5-T4 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z |      30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
+| D1-S5-T5 | e69a9a6f4ce2f42cee7a512f50e39817b5fab99c | 2026-08-30T09:38:05.970Z–2026-08-30T10:16:00.000Z |      30 / 38 min | unavailable: runner did not expose usage | previewOperation answers SDKReturn over the six declassed verdicts (exact union type-asserted); factories are new-able plain objects with Symbol.hasInstance keeping foreign toThrow green; IntentPreviewError off the public barrels with a compile-negative; six consumer tests unwrapped mechanically with zero assertion changes; 265 preview/model tests green. |
 <!-- plan:results:D1-S5:end -->
 <!-- plan:stage:D1-S5:end -->
 
@@ -445,10 +448,10 @@ Of which verification: 5 active min / 1 credits.
 ##### Results
 
 <!-- plan:results:D1-S6:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| D1-S6-T1 | 7d9fc0dcfd6f5a886e2bd23304b0cccd877f1bb3 | 2026-08-30T10:19:35.868Z–2026-08-30T10:24:46.000Z | 5 / 5 min | unavailable: runner did not expose usage | Six engine sites dispositioned (one converted to noRecordedIntent, five kept invariants with written reasons a list-driven test enforces); conversion proven non-vacuous by mutation; IPreview aligned; 321 prepare+intents tests green, whole-repo tsc clean. |
-| D1-S6-T2 | 7d9fc0dcfd6f5a886e2bd23304b0cccd877f1bb3 | 2026-08-30T10:19:35.868Z–2026-08-30T10:24:46.000Z | 5 / 5 min | unavailable: runner did not expose usage | Six engine sites dispositioned (one converted to noRecordedIntent, five kept invariants with written reasons a list-driven test enforces); conversion proven non-vacuous by mutation; IPreview aligned; 321 prepare+intents tests green, whole-repo tsc clean. |
+| Task     | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                                                                                                                 |
+| -------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1-S6-T1 | 7d9fc0dcfd6f5a886e2bd23304b0cccd877f1bb3 | 2026-08-30T10:19:35.868Z–2026-08-30T10:24:46.000Z |        5 / 5 min | unavailable: runner did not expose usage | Six engine sites dispositioned (one converted to noRecordedIntent, five kept invariants with written reasons a list-driven test enforces); conversion proven non-vacuous by mutation; IPreview aligned; 321 prepare+intents tests green, whole-repo tsc clean. |
+| D1-S6-T2 | 7d9fc0dcfd6f5a886e2bd23304b0cccd877f1bb3 | 2026-08-30T10:19:35.868Z–2026-08-30T10:24:46.000Z |        5 / 5 min | unavailable: runner did not expose usage | Six engine sites dispositioned (one converted to noRecordedIntent, five kept invariants with written reasons a list-driven test enforces); conversion proven non-vacuous by mutation; IPreview aligned; 321 prepare+intents tests green, whole-repo tsc clean. |
 <!-- plan:results:D1-S6:end -->
 <!-- plan:stage:D1-S6:end -->
 
@@ -476,9 +479,9 @@ Of which verification: 5 active min / 1 credits.
 ##### Results
 
 <!-- plan:results:D1-S7:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| D1-S7-T1 | 6db4f029dba74616d7218fb82c2b73de699ee0d2 | 2026-08-30T10:25:06.604Z–2026-08-30T10:29:59.000Z | 5 / 5 min | unavailable: runner did not expose usage | MIGRATION rewritten to SDKReturn with count-checked per-method and disposition tables; impact.md from real linked typechecks: backend zero new errors (D3 does not open), client-v3 34 errors in 7 files; consumer dists restored after measurement. |
+| Task     | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                                                                                                       |
+| -------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1-S7-T1 | 6db4f029dba74616d7218fb82c2b73de699ee0d2 | 2026-08-30T10:25:06.604Z–2026-08-30T10:29:59.000Z |        5 / 5 min | unavailable: runner did not expose usage | MIGRATION rewritten to SDKReturn with count-checked per-method and disposition tables; impact.md from real linked typechecks: backend zero new errors (D3 does not open), client-v3 34 errors in 7 files; consumer dists restored after measurement. |
 <!-- plan:results:D1-S7:end -->
 <!-- plan:stage:D1-S7:end -->
 
@@ -508,9 +511,9 @@ Of which verification: 5 active min / 1 credits.
 ##### Results
 
 <!-- plan:results:D1-S8:start -->
-| Task | Commit | UTC start-end | Active / elapsed | Usage | Result / proof |
-|---|---|---|---:|---|---|
-| D1-S8-T1 | de395d1bf9d58c64d3217e69a7e847686a5811a9 | 2026-08-30T10:30:18.166Z–2026-08-30T10:36:48.000Z | 7 / 7 min | unavailable: runner did not expose usage | Cold-start gate exit 0 (125 files / 1416 unit tests, build ok); poison A 5 diagnostics, poison B 3, both quoted and restored byte-exact; pack check against the published d.ts caught and fixed the I7 MarketPausedError gap, rerun prints PACK_CHECK_OK; grep-zero enforced by the gate spec. |
+| Task     | Commit                                   | UTC start-end                                     | Active / elapsed | Usage                                    | Result / proof                                                                                                                                                                                                                                                                                 |
+| -------- | ---------------------------------------- | ------------------------------------------------- | ---------------: | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1-S8-T1 | de395d1bf9d58c64d3217e69a7e847686a5811a9 | 2026-08-30T10:30:18.166Z–2026-08-30T10:36:48.000Z |        7 / 7 min | unavailable: runner did not expose usage | Cold-start gate exit 0 (125 files / 1416 unit tests, build ok); poison A 5 diagnostics, poison B 3, both quoted and restored byte-exact; pack check against the published d.ts caught and fixed the I7 MarketPausedError gap, rerun prints PACK_CHECK_OK; grep-zero enforced by the gate spec. |
 <!-- plan:results:D1-S8:end -->
 <!-- plan:stage:D1-S8:end -->
 <!-- plan:delivery:D1:end -->
