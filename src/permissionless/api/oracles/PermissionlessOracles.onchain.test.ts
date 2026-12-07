@@ -60,10 +60,19 @@ function tree(...nodes: TreeNode[]): void {
   });
 }
 
-function sdk(): GearboxPermissionless {
+/** The store misses every feed, while the slot table answers with `slots`. */
+function slotTable(slots: unknown[]): void {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input =>
+    String(input).includes("/pfs/slots")
+      ? new Response(JSON.stringify({ data: slots }), { status: 200 })
+      : new Response("{}", { status: 404 }),
+  );
+}
+
+function sdk(client: object = {}): GearboxPermissionless {
   const permissionless = new GearboxPermissionless({ baseUrl: BASE_URL });
   vi.spyOn(permissionless.chains, "client").mockReturnValue(
-    {} as PublicClient<Transport, Chain>,
+    client as PublicClient<Transport, Chain>,
   );
   return permissionless;
 }
@@ -107,6 +116,68 @@ describe("oracles.feed off the chain", () => {
       markets: [],
       inStore: false,
     });
+  });
+
+  it("finds the markets the feed still holds in the slot table", async () => {
+    const market = {
+      market: "0x9396dcbf78fc526bb003665337c5e73b699571ef",
+      marketConfigurator: "0x00000000000000000000000000000000000000a1",
+      curatorName: "Curator",
+      marketName: "WETH Market",
+      underlyingSymbol: "WETH",
+      isUnderlying: false,
+      quotaLimit: 100,
+      quotaUsed: 10,
+      token: "0x7a4effd87c2f3c55ca251080b1343b605f327e3a",
+      tokenSymbol: "rstETH",
+      reserve: true,
+      priceOracle: "0x3b337ba109ba44d0d7684728bf503bcaaf76ef5a",
+    };
+    const slot = {
+      ...market,
+      chainId: CHAIN,
+      underlyingToken: "0x00000000000000000000000000000000000000b1",
+      isShutdown: false,
+      priceFeed: getAddress(FEED),
+      priceFeedName: "rstETH",
+      priceFeedInStore: false,
+      underlyingPriceFeed: null,
+    };
+    slotTable([
+      slot,
+      {
+        ...slot,
+        reserve: false,
+        priceFeed: CHILD,
+        priceFeedName: "rstETH (Chainlink ETH)",
+        priceFeedInStore: true,
+      },
+    ]);
+    const multicall = vi.fn().mockResolvedValue([
+      {
+        status: "success",
+        result: {
+          priceFeedMap: [
+            {
+              token: market.token,
+              reserve: true,
+              priceFeed: FEED,
+              stalenessPeriod: 86_400,
+            },
+          ],
+        },
+      },
+    ]);
+
+    const details = await sdk({ multicall }).oracles.feed({
+      chainId: CHAIN,
+      address: FEED,
+    });
+
+    expect(details.inStore).toBe(false);
+    expect(details.markets).toEqual([
+      { ...market, marketStalenessPeriod: 86_400 },
+    ]);
   });
 
   it("names a type the compressor left empty as external", async () => {
