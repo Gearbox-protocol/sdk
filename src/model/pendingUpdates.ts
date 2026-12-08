@@ -1,10 +1,29 @@
 import type { Address } from "viem";
+import type { StrategyOpportunity } from "./opportunities.js";
 import type { ChainId, Token } from "./primitives.js";
 
-/** A pool or credit manager whose queued parameter changes are requested. */
+export interface PoolPendingUpdateSubject {
+  kind: "pool";
+  chainId: ChainId;
+  pool: Address;
+}
+
+export interface CreditManagerPendingUpdateSubject {
+  kind: "strategy";
+  chainId: ChainId;
+  creditManager: Address;
+}
+
+/** Backend subjects whose queues can be read directly. */
 export type PendingUpdateSubject =
-  | { kind: "pool"; chainId: ChainId; pool: Address }
-  | { kind: "strategy"; chainId: ChainId; creditManager: Address };
+  | PoolPendingUpdateSubject
+  | CreditManagerPendingUpdateSubject;
+
+export interface OpportunityPendingUpdateSubject {
+  kind: "opportunity";
+  opportunity: StrategyOpportunity;
+  updates?: readonly CreditSuiteUpdate[];
+}
 
 /** Values use the legacy API units: percentages and decimal token amounts. */
 export type PendingUpdate = MarketUpdate | CreditSuiteUpdate;

@@ -1,4 +1,8 @@
-import type { ChainId, PendingUpdateSubject } from "../model/index.js";
+import type {
+  ChainId,
+  OpportunityPendingUpdateSubject,
+  PendingUpdateSubject,
+} from "../model/index.js";
 import { GearboxAPI } from "../offchain/index.js";
 import type {
   ILogger,
@@ -10,6 +14,7 @@ import { MultichainSDK, toChainIds } from "../onchain/index.js";
 import type { IAnalyticsByMode } from "./analytics/index.js";
 import { AnalyticsNamespace } from "./analytics/index.js";
 import { assertSameChains, MissingSourceError } from "./errors/index.js";
+import { filterStrategyPendingUpdates } from "./filterStrategyPendingUpdates.js";
 import type { ILiquidationsByMode } from "./liquidations/index.js";
 import { LiquidationsNamespace } from "./liquidations/index.js";
 import type { IOpportunities } from "./opportunities/index.js";
@@ -215,8 +220,23 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
     const backend = this.#offchain;
     this.pendingUpdates = (
       backend
-        ? (subject: PendingUpdateSubject) =>
-            backend.pendingUpdates.list(subject)
+        ? async (
+            subject: PendingUpdateSubject | OpportunityPendingUpdateSubject,
+          ) => {
+            if (subject.kind === "opportunity") {
+              const { chainId, creditManager } = subject.opportunity;
+              const updates =
+                subject.updates ??
+                (await backend.pendingUpdates.list({
+                  kind: "strategy",
+                  chainId,
+                  creditManager,
+                }));
+              return filterStrategyPendingUpdates(updates, subject.opportunity);
+            }
+
+            return backend.pendingUpdates.list(subject);
+          }
         : undefined
     ) as IPendingUpdatesByMode[M];
   }
