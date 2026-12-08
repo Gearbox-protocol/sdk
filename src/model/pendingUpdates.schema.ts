@@ -1,6 +1,10 @@
 import { z } from "zod/v4";
 import { ZodAddress } from "../onchain/utils/zod.js";
-import type { CreditSuiteUpdate, MarketUpdate } from "./pendingUpdates.js";
+import type {
+  CreditSuiteUpdate,
+  MarketUpdate,
+  PositionPendingUpdate,
+} from "./pendingUpdates.js";
 import { timestampSchema, tokenSchema } from "./primitives.schema.js";
 
 const token = tokenSchema.omit({ chainId: true, assetType: true });
@@ -30,7 +34,11 @@ const common = [
     token,
     stateChange: z.object({ old: ZodAddress().nullable(), new: ZodAddress() }),
   }),
-  z.object({ functionName: z.enum(["pause", "unpause"]) }),
+  z.object({
+    functionName: z.literal("setRate"),
+    token,
+    stateChange: z.object({ old: z.number().nullable(), new: z.number() }),
+  }),
 ] as const;
 
 export const marketUpdateSchema = z.object({
@@ -39,11 +47,7 @@ export const marketUpdateSchema = z.object({
   updates: z.array(
     z.discriminatedUnion("functionName", [
       ...common,
-      z.object({
-        functionName: z.literal("setRate"),
-        token,
-        stateChange: z.object({ old: z.number().nullable(), new: z.number() }),
-      }),
+      z.object({ functionName: z.enum(["pause", "unpause"]) }),
       z.object({
         functionName: z.literal("addToken"),
         token,
@@ -66,32 +70,66 @@ export const marketUpdateSchema = z.object({
   ),
 }) satisfies z.ZodType<MarketUpdate>;
 
+const accountActions = [
+  ...common,
+  z.object({
+    functionName: z.enum(["pause", "unpause"]),
+    target: z.enum(["market", "creditManager"]),
+  }),
+  z.object({
+    functionName: z.literal("rampLiquidationThreshold"),
+    token,
+    rampStart: timestampSchema,
+    rampDuration: z.number().nonnegative(),
+    stateChange: numberChange,
+  }),
+  z.object({
+    functionName: z.literal("setFees"),
+    stateChange: z.object({ old: fees, new: fees }),
+  }),
+  z.object({ functionName: z.enum(["allowToken", "forbidToken"]), token }),
+] as const;
+const strategies = z
+  .array(
+    z.object({
+      token,
+      leverage: numberChange,
+      netApy: numberChange,
+    }),
+  )
+  .optional();
+
 export const creditSuiteUpdateSchema = z.object({
   eta: timestampSchema,
+  strategies,
   updates: z.array(
-    z.discriminatedUnion("functionName", [
-      ...common,
-      z.object({
-        functionName: z.literal("setCreditManagerDebtLimit"),
-        stateChange: numberChange,
-      }),
-      z.object({
-        functionName: z.literal("addCollateralToken"),
-        token,
-        lt: z.number(),
-      }),
-      z.object({
-        functionName: z.literal("rampLiquidationThreshold"),
-        token,
-        rampStart: timestampSchema,
-        rampDuration: z.number().nonnegative(),
-        stateChange: numberChange,
-      }),
-      z.object({
-        functionName: z.literal("setFees"),
-        stateChange: z.object({ old: fees, new: fees }),
-      }),
-      z.object({ functionName: z.enum(["allowToken", "forbidToken"]), token }),
-    ]),
+    z
+      .discriminatedUnion("functionName", [
+        ...accountActions,
+        z.object({
+          functionName: z.literal("setCreditManagerDebtLimit"),
+          stateChange: numberChange,
+        }),
+        z.object({
+          functionName: z.literal("addCollateralToken"),
+          token,
+          lt: z.number(),
+        }),
+      ])
+      .and(z.object({ strategies })),
   ),
 }) satisfies z.ZodType<CreditSuiteUpdate>;
+
+const accountMetrics = {
+  healthFactor: numberChange.nullable().optional(),
+  netApy: numberChange.optional(),
+};
+export const positionPendingUpdateSchema = z.object({
+  eta: timestampSchema,
+  ...accountMetrics,
+  updates: z.array(
+    z
+      .discriminatedUnion("functionName", accountActions)
+      .and(z.object(accountMetrics)),
+  ),
+}) satisfies z.ZodType<PositionPendingUpdate>;

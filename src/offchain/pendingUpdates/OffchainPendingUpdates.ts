@@ -1,11 +1,18 @@
 import { z } from "zod/v4";
 import type {
+  CreditManagerPendingUpdateSubject,
+  CreditSuiteUpdate,
+  MarketUpdate,
   PendingUpdate,
   PendingUpdateSubject,
+  PoolPendingUpdateSubject,
+  PositionPendingUpdate,
+  PositionPendingUpdateSubject,
 } from "../../model/pendingUpdates.js";
 import {
   creditSuiteUpdateSchema,
   marketUpdateSchema,
+  positionPendingUpdateSchema,
 } from "../../model/pendingUpdates.schema.js";
 import { AbstractOffchainNamespace } from "../AbstractOffchainNamespace.js";
 import type { GearboxAPIOptions } from "../types.js";
@@ -16,6 +23,14 @@ export class OffchainPendingUpdates extends AbstractOffchainNamespace {
     super("OffchainPendingUpdates", options);
   }
 
+  public list(subject: PoolPendingUpdateSubject): Promise<MarketUpdate[]>;
+  public list(
+    subject: CreditManagerPendingUpdateSubject,
+  ): Promise<CreditSuiteUpdate[]>;
+  public list(
+    subject: PositionPendingUpdateSubject,
+  ): Promise<PositionPendingUpdate[]>;
+  public list(subject: PendingUpdateSubject): Promise<PendingUpdate[]>;
   public async list(subject: PendingUpdateSubject): Promise<PendingUpdate[]> {
     if (!this.scopedChainIds({ chainIds: [subject.chainId] }).length) {
       throw new Error(
@@ -23,22 +38,25 @@ export class OffchainPendingUpdates extends AbstractOffchainNamespace {
       );
     }
     const chainId = String(subject.chainId);
-    return subject.kind === "pool"
-      ? this.getRaw({
-          path: "/curators/transactions",
-          query: {
-            chainId,
-            market: subject.pool,
-          },
-          schema: z.array(marketUpdateSchema),
-        })
-      : this.getRaw({
-          path: "/curators/transactions",
-          query: {
-            chainId,
-            cm: subject.creditManager,
-          },
-          schema: z.array(creditSuiteUpdateSchema),
-        });
+    const path = "/curators/transactions";
+    if (subject.kind === "pool") {
+      return this.getRaw({
+        path,
+        query: { chainId, market: subject.pool },
+        schema: z.array(marketUpdateSchema),
+      });
+    }
+    if (subject.kind === "strategy") {
+      return this.getRaw({
+        path,
+        query: { chainId, cm: subject.creditManager },
+        schema: z.array(creditSuiteUpdateSchema),
+      });
+    }
+    return this.getRaw({
+      path,
+      query: { chainId, creditAccount: subject.creditAccount },
+      schema: z.array(positionPendingUpdateSchema),
+    });
   }
 }

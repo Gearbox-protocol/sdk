@@ -85,7 +85,11 @@ describe("pending updates", () => {
       {
         eta: 123,
         updates: [
-          ...shared,
+          ...shared.map(action =>
+            action.functionName === "pause" || action.functionName === "unpause"
+              ? { ...action, target: "creditManager" }
+              : action,
+          ),
           { functionName: "setCreditManagerDebtLimit", stateChange },
           { functionName: "addCollateralToken", token, lt: 80 },
           {

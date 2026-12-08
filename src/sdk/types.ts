@@ -1,4 +1,14 @@
-import type { ChainId } from "../model/index.js";
+import type {
+  ChainId,
+  CreditManagerPendingUpdateSubject,
+  CreditSuiteUpdate,
+  MarketUpdate,
+  PendingUpdate,
+  PendingUpdateSubject,
+  PoolPendingUpdateSubject,
+  PositionPendingUpdate,
+  PositionPendingUpdateSubject,
+} from "../model/index.js";
 import type { GearboxAPI, GearboxAPIOptions } from "../offchain/index.js";
 import type {
   MultichainAttachOptions,
@@ -125,9 +135,14 @@ export interface OnchainByMode {
   both: MultichainSDK;
 }
 
-export type IPendingUpdates = GearboxAPI["pendingUpdates"]["list"];
+interface IPendingUpdates {
+  (subject: PoolPendingUpdateSubject): Promise<MarketUpdate[]>;
+  (subject: CreditManagerPendingUpdateSubject): Promise<CreditSuiteUpdate[]>;
+  (subject: PositionPendingUpdateSubject): Promise<PositionPendingUpdate[]>;
+  (subject: PendingUpdateSubject): Promise<PendingUpdate[]>;
+}
 
-/** Backend-only pending updates, absent in onchain mode. */
+/** Pending updates are available when the SDK has a backend. */
 export interface IPendingUpdatesByMode {
   onchain: undefined;
   offchain: IPendingUpdates;

@@ -1,13 +1,60 @@
 import type { Address } from "viem";
 import type { ChainId, Token } from "./primitives.js";
 
-/** A pool or credit manager whose queued parameter changes are requested. */
-export type PendingUpdateSubject =
-  | { kind: "pool"; chainId: ChainId; pool: Address }
-  | { kind: "strategy"; chainId: ChainId; creditManager: Address };
+export interface PoolPendingUpdateSubject {
+  kind: "pool";
+  chainId: ChainId;
+  pool: Address;
+}
 
-/** Values use the legacy API units: percentages and decimal token amounts. */
-export type PendingUpdate = MarketUpdate | CreditSuiteUpdate;
+export interface CreditManagerPendingUpdateSubject {
+  kind: "strategy";
+  chainId: ChainId;
+  creditManager: Address;
+}
+
+export interface PositionPendingUpdateSubject {
+  kind: "position";
+  chainId: ChainId;
+  creditAccount: Address;
+}
+
+export type PendingUpdateSubject =
+  | PoolPendingUpdateSubject
+  | CreditManagerPendingUpdateSubject
+  | PositionPendingUpdateSubject;
+
+/** Values use the API units: HF ratio, percentages and decimal token amounts. */
+export type PendingUpdate =
+  | MarketUpdate
+  | CreditSuiteUpdate
+  | PositionPendingUpdate;
+
+interface NumberChange {
+  old: number;
+  new: number;
+}
+
+interface StrategyApyChange {
+  token: TokenStateBase;
+  leverage: NumberChange;
+  netApy: NumberChange;
+}
+
+export interface PositionPendingUpdate {
+  eta: number;
+  updates: PositionPendingUpdateAction[];
+  healthFactor?: NumberChange | null;
+  netApy?: NumberChange;
+}
+
+export type PositionPendingUpdateAction = Exclude<
+  CreditSuiteTransaction,
+  { functionName: "setCreditManagerDebtLimit" | "addCollateralToken" }
+> & {
+  healthFactor?: NumberChange | null;
+  netApy?: NumberChange;
+};
 
 export type MarketUpdate = {
   eta: number;
@@ -17,20 +64,14 @@ export type MarketUpdate = {
 
 export type CreditSuiteUpdate = {
   eta: number;
-  updates: CreditSuiteTransaction[];
+  updates: (CreditSuiteTransaction & { strategies?: StrategyApyChange[] })[];
+  strategies?: StrategyApyChange[];
 };
 
 export type PoolTransaction =
   | IrmTransaction
   | PriceOracleTransaction
-  | {
-      functionName: "setRate";
-      token: TokenStateBase;
-      stateChange: {
-        new: number;
-        old: number | null;
-      };
-    }
+  | RateKeeperTransaction
   | {
       functionName: "addToken";
       token: TokenStateBase;
@@ -62,6 +103,7 @@ export type PoolTransaction =
 export type CreditSuiteTransaction =
   | IrmTransaction
   | PriceOracleTransaction
+  | RateKeeperTransaction
   | {
       functionName: "setCreditManagerDebtLimit";
       stateChange: {
@@ -74,16 +116,7 @@ export type CreditSuiteTransaction =
       token: TokenStateBase;
       lt: number;
     }
-  | {
-      functionName: "rampLiquidationThreshold";
-      token: TokenStateBase;
-      rampStart: number;
-      rampDuration: number;
-      stateChange: {
-        new: number;
-        old: number;
-      };
-    }
+  | LiquidationThresholdRamp
   | {
       functionName: "setFees";
       stateChange: {
@@ -97,7 +130,25 @@ export type CreditSuiteTransaction =
     }
   | {
       functionName: "pause" | "unpause";
+      target: "market" | "creditManager";
     };
+
+type LiquidationThresholdRamp = {
+  functionName: "rampLiquidationThreshold";
+  token: TokenStateBase;
+  rampStart: number;
+  rampDuration: number;
+  stateChange: {
+    new: number;
+    old: number;
+  };
+};
+
+interface RateKeeperTransaction {
+  functionName: "setRate";
+  token: TokenStateBase;
+  stateChange: { old: number | null; new: number };
+}
 
 export type IrmTransaction = {
   functionName: "updateInterestRateModel";
