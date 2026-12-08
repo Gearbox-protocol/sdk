@@ -7,6 +7,8 @@ import type {
   PendingUpdate,
   PendingUpdateSubject,
   PoolPendingUpdateSubject,
+  PositionPendingUpdate,
+  PositionPendingUpdateSubject,
 } from "../model/index.js";
 import type { GearboxAPI, GearboxAPIOptions } from "../offchain/index.js";
 import type {
@@ -148,7 +150,10 @@ export interface IPendingUpdates {
 export interface IPendingUpdatesByMode {
   onchain: undefined;
   offchain: IPendingUpdates;
-  both: IPendingUpdates;
+  both: ((
+    subject: PositionPendingUpdateSubject,
+  ) => Promise<PositionPendingUpdate[]>) &
+    IPendingUpdates;
 }
 
 /**

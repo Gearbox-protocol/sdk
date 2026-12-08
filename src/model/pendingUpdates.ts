@@ -1,6 +1,7 @@
 import type { Address } from "viem";
 import type { StrategyOpportunity } from "./opportunities.js";
-import type { ChainId, Token } from "./primitives.js";
+import type { StrategyPosition } from "./positions.js";
+import type { Bps, ChainId, Token } from "./primitives.js";
 
 export interface PoolPendingUpdateSubject {
   kind: "pool";
@@ -24,6 +25,26 @@ export interface OpportunityPendingUpdateSubject {
   opportunity: StrategyOpportunity;
   updates?: readonly CreditSuiteUpdate[];
 }
+
+export interface PositionPendingUpdateSubject {
+  kind: "position";
+  position: StrategyPosition;
+  updates?: readonly CreditSuiteUpdate[];
+}
+
+export type PositionPendingUpdate = {
+  eta: number;
+  updates: PositionPendingUpdateAction[];
+};
+
+export type PositionPendingUpdateAction =
+  | Exclude<CreditSuiteTransaction, LiquidationThresholdRamp>
+  | (LiquidationThresholdRamp & {
+      /** Current position HF in basis points. */
+      healthFactorFrom: Bps;
+      /** HF in basis points at ramp end, holding prices, balances and debt fixed. */
+      healthFactorTo: Bps | null;
+    });
 
 /** Values use the legacy API units: percentages and decimal token amounts. */
 export type PendingUpdate = MarketUpdate | CreditSuiteUpdate;
@@ -93,16 +114,7 @@ export type CreditSuiteTransaction =
       token: TokenStateBase;
       lt: number;
     }
-  | {
-      functionName: "rampLiquidationThreshold";
-      token: TokenStateBase;
-      rampStart: number;
-      rampDuration: number;
-      stateChange: {
-        new: number;
-        old: number;
-      };
-    }
+  | LiquidationThresholdRamp
   | {
       functionName: "setFees";
       stateChange: {
@@ -117,6 +129,17 @@ export type CreditSuiteTransaction =
   | {
       functionName: "pause" | "unpause";
     };
+
+export type LiquidationThresholdRamp = {
+  functionName: "rampLiquidationThreshold";
+  token: TokenStateBase;
+  rampStart: number;
+  rampDuration: number;
+  stateChange: {
+    new: number;
+    old: number;
+  };
+};
 
 export type IrmTransaction = {
   functionName: "updateInterestRateModel";

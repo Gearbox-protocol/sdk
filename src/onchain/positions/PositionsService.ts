@@ -1,10 +1,11 @@
-import type { Address } from "viem";
+import { type Address, isAddressEqual } from "viem";
 import type {
   AccountMetrics,
   AccountProjection,
   BorrowRateBreakdown,
   Bps,
   DelayedReceivedAsset,
+  LiquidationThresholdRamp,
   Position,
   PositionClaimableWithdrawal,
   PositionCollateral,
@@ -203,6 +204,50 @@ export class PositionsService extends SDKConstruct {
       safePrices: options?.safePrices,
       liquidationThresholds: data.liquidationThresholds,
       activeQuotas: data.activeQuotas,
+    });
+  }
+
+  /** Estimates HF at the end of one ramp with the position's current balances and debt. */
+  public healthFactorAfterRamp(
+    position: StrategyPosition,
+    ramp: LiquidationThresholdRamp,
+  ): Bps | null {
+    if (position.error || position.totalDebt.value === 0n) {
+      return null;
+    }
+    const assets = position.collaterals
+      .filter(({ collateral }) => collateral.value > DUST_THRESHOLD)
+      .map(({ collateral }) => ({
+        token: collateral.token.address,
+        balance: collateral.value,
+      }));
+    const holding = assets.find(({ token }) =>
+      isAddressEqual(token, ramp.token.address),
+    );
+    if (!holding) {
+      return position.healthFactor;
+    }
+
+    const snapshot: AccountSnapshot = {
+      creditManager: position.creditManager,
+      totalDebt: position.totalDebt.value,
+      totalValue: position.totalValue.value,
+      assets,
+      quotas: position.collaterals
+        .filter(({ quota }) => quota.value > 0n)
+        .map(({ collateral, quota }) => ({
+          token: collateral.token.address,
+          balance: quota.value,
+        })),
+    };
+    const data = this.#marketData(snapshot);
+    return calcHealthFactor({
+      ...data,
+      snapshot,
+      liquidationThresholds: {
+        ...data.liquidationThresholds,
+        [holding.token]: Math.round(ramp.stateChange.new * 100),
+      },
     });
   }
 

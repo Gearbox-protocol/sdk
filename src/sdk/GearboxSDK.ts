@@ -2,6 +2,7 @@ import type {
   ChainId,
   OpportunityPendingUpdateSubject,
   PendingUpdateSubject,
+  PositionPendingUpdateSubject,
 } from "../model/index.js";
 import { GearboxAPI } from "../offchain/index.js";
 import type {
@@ -14,11 +15,12 @@ import { MultichainSDK, toChainIds } from "../onchain/index.js";
 import type { IAnalyticsByMode } from "./analytics/index.js";
 import { AnalyticsNamespace } from "./analytics/index.js";
 import { assertSameChains, MissingSourceError } from "./errors/index.js";
-import { filterStrategyPendingUpdates } from "./filterStrategyPendingUpdates.js";
 import type { ILiquidationsByMode } from "./liquidations/index.js";
 import { LiquidationsNamespace } from "./liquidations/index.js";
 import type { IOpportunities } from "./opportunities/index.js";
 import { OpportunitiesNamespace } from "./opportunities/index.js";
+import { filterStrategyPendingUpdates } from "./pendingUpdates/filterStrategyPendingUpdates.js";
+import { projectPositionPendingUpdates } from "./pendingUpdates/projectPositionPendingUpdates.js";
 import type { IPositions } from "./positions/index.js";
 import { PositionsNamespace } from "./positions/index.js";
 import type { IPreviewByMode } from "./preview/index.js";
@@ -221,7 +223,10 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
     this.pendingUpdates = (
       backend
         ? async (
-            subject: PendingUpdateSubject | OpportunityPendingUpdateSubject,
+            subject:
+              | PendingUpdateSubject
+              | OpportunityPendingUpdateSubject
+              | PositionPendingUpdateSubject,
           ) => {
             if (subject.kind === "opportunity") {
               const { chainId, creditManager } = subject.opportunity;
@@ -233,6 +238,31 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
                   creditManager,
                 }));
               return filterStrategyPendingUpdates(updates, subject.opportunity);
+            }
+
+            if (subject.kind === "position") {
+              const { position } = subject;
+              const { chainId, creditManager } = position;
+              const updates =
+                subject.updates ??
+                (await backend.pendingUpdates.list({
+                  kind: "strategy",
+                  chainId,
+                  creditManager,
+                }));
+
+              await this.#ensureAttached().catch(error => {
+                this.#logger?.warn(
+                  error,
+                  "Could not load markets for pending updates",
+                );
+              });
+              return projectPositionPendingUpdates(
+                position,
+                updates,
+                this.#attached ? this.#onchain : undefined,
+                this.#logger,
+              );
             }
 
             return backend.pendingUpdates.list(subject);

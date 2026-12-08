@@ -1,14 +1,28 @@
-import type { CreditSuiteUpdate, StrategyOpportunity } from "../model/index.js";
+import type {
+  CreditSuiteUpdate,
+  StrategyOpportunity,
+  StrategyPosition,
+} from "../../model/index.js";
 
 export function filterStrategyPendingUpdates(
   groups: readonly CreditSuiteUpdate[],
-  opportunity: StrategyOpportunity,
+  opportunity: StrategyOpportunity | StrategyPosition,
 ): CreditSuiteUpdate[] {
   const tokens = new Set([opportunity.underlyingToken.address.toLowerCase()]);
   if (opportunity.underlyingToken.wrappedAddress) {
     tokens.add(opportunity.underlyingToken.wrappedAddress.toLowerCase());
   }
-  tokens.add(opportunity.targetCollateral.address.toLowerCase());
+  if (opportunity.targetCollateral) {
+    tokens.add(opportunity.targetCollateral.address.toLowerCase());
+  }
+
+  if ("creditAccount" in opportunity) {
+    for (const { collateral } of opportunity.collaterals) {
+      if (collateral.value > 10n) {
+        tokens.add(collateral.token.address.toLowerCase());
+      }
+    }
+  }
 
   return groups
     .map(group => ({
