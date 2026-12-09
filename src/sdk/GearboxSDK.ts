@@ -12,6 +12,11 @@ import { AnalyticsNamespace } from "./analytics/index.js";
 import { assertSameChains, MissingSourceError } from "./errors/index.js";
 import type { ILiquidationsByMode } from "./liquidations/index.js";
 import { LiquidationsNamespace } from "./liquidations/index.js";
+import { readWalletNotifications } from "./notifications/readWalletNotifications.js";
+import type {
+  INotificationsByMode,
+  NotificationsSubject,
+} from "./notifications/types.js";
 import type { IOpportunities } from "./opportunities/index.js";
 import { OpportunitiesNamespace } from "./opportunities/index.js";
 import type { IPositions } from "./positions/index.js";
@@ -94,6 +99,8 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
   public readonly rewards: IRewardsByMode[M];
   /** Queued parameter changes. Absent in onchain mode. */
   public readonly pendingUpdates: IPendingUpdatesByMode[M];
+  /** Wallet notifications assembled from the backend and chain in both mode. */
+  public readonly notifications: INotificationsByMode[M];
 
   readonly #attachOptions?: MultichainAttachOptions;
   readonly #onchain?: MultichainSDK;
@@ -187,16 +194,18 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
     // the namespaces hand out these two sources' own sub-namespaces (the
     // on-chain one behind the loading policy), so `sdk.opportunities.onchain`
     // and `sdk.onchain.opportunities` cannot drift
-    this.opportunities = new OpportunitiesNamespace(
+    const opportunities = new OpportunitiesNamespace(
       this.#onchain,
       this.#offchain,
       namespaceOptions,
-    ) as IOpportunities<M>;
-    this.positions = new PositionsNamespace(
+    );
+    this.opportunities = opportunities as IOpportunities<M>;
+    const positions = new PositionsNamespace(
       this.#onchain,
       this.#offchain,
       namespaceOptions,
-    ) as IPositions<M>;
+    );
+    this.positions = positions as IPositions<M>;
     this.liquidations = (
       this.#onchain
         ? new LiquidationsNamespace(this.#onchain, namespaceOptions)
@@ -219,6 +228,22 @@ export class GearboxSDK<const M extends Mode = Mode> implements IGearboxSDK<M> {
             backend.pendingUpdates.list(subject)
         : undefined
     ) as IPendingUpdatesByMode[M];
+    const chain = this.#onchain;
+    this.notifications = (
+      backend && chain
+        ? (subject: NotificationsSubject) =>
+            readWalletNotifications(
+              {
+                positions,
+                prepare: opportunities.prepare,
+                readPendingUpdates: key =>
+                  backend.pendingUpdates.list({ kind: "position", ...key }),
+                chain: chainId => chain.chain(chainId),
+              },
+              subject,
+            )
+        : undefined
+    ) as INotificationsByMode[M];
   }
 
   /**

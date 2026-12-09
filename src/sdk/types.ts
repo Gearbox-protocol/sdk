@@ -19,6 +19,7 @@ import type {
 import type { ILogger } from "../onchain/types/logger.js";
 import type { IAnalyticsByMode } from "./analytics/types.js";
 import type { ILiquidationsByMode } from "./liquidations/types.js";
+import type { INotificationsByMode } from "./notifications/types.js";
 import type { IOpportunities } from "./opportunities/types.js";
 import type { IPositions } from "./positions/types.js";
 import type { IPreviewByMode } from "./preview/types.js";
@@ -200,6 +201,7 @@ export interface IGearboxSDK<M extends Mode = Mode> {
    **/
   readonly rewards: IRewardsByMode[M];
   readonly pendingUpdates: IPendingUpdatesByMode[M];
+  readonly notifications: INotificationsByMode[M];
 }
 
 /**

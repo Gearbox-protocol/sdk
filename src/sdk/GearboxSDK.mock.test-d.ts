@@ -13,6 +13,7 @@ function notImplemented(): never {
 const mockSDK = {
   mode: "both",
   pendingUpdates: notImplemented,
+  notifications: notImplemented,
   networks: [],
   attached: true,
   attach: notImplemented,
