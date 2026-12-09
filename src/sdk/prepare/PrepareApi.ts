@@ -1049,6 +1049,7 @@ export class PrepareApi
   public getQuotaBufferState(
     position: Position,
     extraQuotas: readonly (Pick<Asset, "token"> & { quota: bigint })[] = [],
+    quotaBufferBps = DEFAULT_QUOTA_BUFFER_BPS,
   ): QuotaBufferState | undefined {
     const sdk = [...this.sdk.chains.values()].find(
       chain => chain.chainId === position.chainId,
@@ -1109,7 +1110,7 @@ export class PrepareApi
         creditAccount: { creditManager: position.creditManager, tokens },
         token: target.address,
         quota: undefined,
-        quotaReserve: DEFAULT_QUOTA_BUFFER_BPS,
+        quotaReserve: quotaBufferBps,
       });
       const quotaIncrease =
         update.quotaIncrease.find(
