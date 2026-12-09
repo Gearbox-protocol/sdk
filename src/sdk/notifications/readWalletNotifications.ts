@@ -12,13 +12,13 @@ import {
   DIRECT_TRANSFERS_QUOTA,
   getDirectTransferToken,
   type OnchainSDK,
-  PERCENTAGE_FACTOR,
 } from "../../onchain/index.js";
 import type {
   IPositionsBase,
   IPositionsOnchainOnly,
 } from "../positions/types.js";
 import type { IOpportunitiesPrepare } from "../prepare/types.js";
+import { getQuotaBufferSeverity } from "./getQuotaBufferSeverity.js";
 import type {
   NotificationReadError,
   NotificationsResponse,
@@ -210,14 +210,6 @@ function quotaNotification(
   if (!state) {
     return undefined;
   }
-  const bufferedBase =
-    state.baseQuota * (PERCENTAGE_FACTOR + BigInt(quotaBufferBps));
-  if (bufferedBase < state.currentQuota * 10_450n) {
-    return undefined;
-  }
-  return {
-    ...state,
-    severity:
-      bufferedBase >= state.currentQuota * 10_550n ? "error" : "warning",
-  };
+  const severity = getQuotaBufferSeverity(state, quotaBufferBps);
+  return severity ? { ...state, severity } : undefined;
 }
