@@ -1,56 +1,35 @@
 import {
   type Address,
-  BaseError,
-  ContractFunctionZeroDataError,
+  decodeErrorResult,
   decodeFunctionData,
   encodeAbiParameters,
-  parseAbi,
-  stringToHex,
   zeroAddress,
 } from "viem";
-import { describe, expect, it, vi } from "vitest";
-import { openingSignatureParams } from "../../abi/signatureDegenNFT.js";
+import { describe, expect, it } from "vitest";
+import { errorAbis } from "../../abi/errors.js";
+import {
+  openingSignatureParams,
+  signatureDegenNFTAbi,
+} from "../../abi/signatureDegenNFT.js";
 import type { OnchainSDK } from "../OnchainSDK.js";
 import { CreditAccountsServiceV310 } from "./CreditAccountsServiceV310.js";
-import { signatureOpeningGate } from "./openingApproval.js";
 
 const address = "0x1111111111111111111111111111111111111111";
 
-function sdkWithFailedTypeRead(error: Error): OnchainSDK {
-  return {
-    marketRegister: {
-      findCreditManager: () => ({
-        creditFacade: {
-          address,
-          degenNFT: "0x00000000000000000000000000000000000001e0",
-        },
+describe("opening approval errors", () => {
+  it("decodes the NFT's opening and authorization errors through the shared error ABI", () => {
+    expect(
+      decodeErrorResult({ abi: errorAbis, data: "0xfa215c96" }).errorName,
+    ).toBe("CannotOpenException");
+    expect(
+      decodeErrorResult({
+        abi: errorAbis,
+        data: `0x02ba9b88${address.slice(2).padStart(64, "0")}`,
       }),
-    },
-    client: {
-      readContract: async ({ functionName }: { functionName: string }) => {
-        if (functionName === "degenNFT") return address;
-        throw error;
-      },
-    },
-  } as unknown as OnchainSDK;
-}
-
-describe("opening approval discovery", () => {
-  it("recognizes a legacy NFT with no contractType result", async () => {
-    const error = new ContractFunctionZeroDataError({
-      functionName: "contractType",
+    ).toMatchObject({
+      errorName: "CallerIsNotCreditFacadeException",
+      args: [address],
     });
-    const sdk = sdkWithFailedTypeRead(
-      new BaseError("Contract read failed", { cause: error }),
-    );
-    await expect(signatureOpeningGate(sdk, address)).resolves.toBeUndefined();
-  });
-
-  it("propagates an RPC failure when checking the gate", async () => {
-    const error = new BaseError("RPC unavailable");
-    await expect(
-      signatureOpeningGate(sdkWithFailedTypeRead(error), address),
-    ).rejects.toBe(error);
   });
 });
 
@@ -72,15 +51,23 @@ describe("accounts.approveOpening", () => {
   } as const;
 
   function accountsWithGate(degenNFT: Address) {
-    const readContract = vi
-      .fn()
-      .mockResolvedValueOnce(degenNFT)
-      .mockResolvedValueOnce(stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 }));
     return new CreditAccountsServiceV310({
       marketRegister: {
-        findCreditManager: () => ({ creditFacade: { address, version: 310 } }),
+        findCreditManager: () => ({
+          creditFacade: {
+            address,
+            version: 310,
+            degenNFT:
+              degenNFT === zeroAddress
+                ? undefined
+                : {
+                    address: degenNFT,
+                    contractType: "DEGEN_NFT::SIGNATURE",
+                  },
+          },
+        }),
       },
-      client: { readContract },
+      client: {},
     } as unknown as OnchainSDK);
   }
 
@@ -88,10 +75,10 @@ describe("accounts.approveOpening", () => {
     const tx = await accountsWithGate(gate).approveOpening(props);
     expect(tx.to).toBe(gate);
     expect(tx.value).toBe("0");
-    const abi = parseAbi([
-      "function approveOpening((address creditManager,address accountOwner,uint32 deadline,uint32 nonce,bytes signature)[] openingSignatures)",
-    ]);
-    expect(decodeFunctionData({ abi, data: tx.callData })).toEqual({
+    expect(tx.callData.slice(0, 10)).toBe("0xa6484df7");
+    expect(
+      decodeFunctionData({ abi: signatureDegenNFTAbi, data: tx.callData }),
+    ).toEqual({
       functionName: "approveOpening",
       args: [signatures],
     });

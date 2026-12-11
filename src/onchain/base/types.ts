@@ -364,6 +364,15 @@ export type ConnectedBotData = Unarray<
  * On-chain state of a single credit suite (credit manager + facade + configurator + adapters).
  **/
 export type CreditSuiteState = Unarray<MarketData["creditManagers"]>;
+/** A saved facade can include its gate and any loaded children, in burn order. */
+export type CreditSuiteSnapshot = CreditSuiteState & {
+  creditFacade: { degenNFTChain?: readonly BaseParams[] };
+};
+
+export type MarketSnapshot = Omit<MarketData, "creditManagers"> & {
+  creditManagers: readonly CreditSuiteSnapshot[];
+};
+
 /**
  * On-chain state of a credit manager contract.
  **/

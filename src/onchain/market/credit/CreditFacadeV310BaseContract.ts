@@ -3,21 +3,25 @@ import {
   iCreditFacadeMulticallV310Abi,
   iCreditFacadeV310Abi,
 } from "../../../abi/310/generated.js";
+import { iCreditFacadeV311Abi } from "../../../abi/311/iCreditFacadeV311.js";
 import { iPausableAbi } from "../../../abi/iPausable.js";
-import { openWithDataAbi } from "../../../abi/signatureDegenNFT.js";
 import type { BaseContractArgs, ConstructOptions } from "../../base/index.js";
 import { BaseContract } from "../../base/index.js";
 
-const abi = [
-  ...iCreditFacadeV310Abi,
-  ...openWithDataAbi,
+const facadeActions = [
   ...iCreditFacadeMulticallV310Abi,
   ...iPausableAbi,
 ] as const;
-type abi = typeof abi;
-
-export type { abi as CreditFacadeV310Abi };
-export { abi as creditFacadeV310Abi };
+export const creditFacadeV310Abi = [
+  ...iCreditFacadeV310Abi,
+  ...facadeActions,
+] as const;
+export const creditFacadeV311Abi = [
+  ...iCreditFacadeV311Abi,
+  ...facadeActions,
+] as const;
+export type CreditFacadeV310Abi = typeof creditFacadeV310Abi;
+type abi = CreditFacadeV310Abi | typeof creditFacadeV311Abi;
 
 /**
  * SDK-less facade contract, only needs address
@@ -27,7 +31,11 @@ export class CreditFacadeV310BaseContract extends BaseContract<abi> {
     options: ConstructOptions,
     args: Omit<BaseContractArgs<abi>, "abi">,
   ) {
-    super(options, { ...args, abi });
+    super(options, {
+      ...args,
+      abi:
+        Number(args.version) >= 311 ? creditFacadeV311Abi : creditFacadeV310Abi,
+    });
   }
 
   protected override parseFunctionParamsV2(

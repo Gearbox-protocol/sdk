@@ -7,7 +7,6 @@ import type {
 import { RWA_FACTORY_SECURITIZE } from "../../model/index.js";
 import { requestOpeningData } from "../../offchain/opportunities/openingApproval.js";
 import type { IOffchainOpportunities } from "../../offchain/opportunities/types.js";
-import { signatureOpeningGate } from "../../onchain/accounts/openingApproval.js";
 import type {
   AccountCalculatorOperation,
   OnchainSDK,
@@ -16,6 +15,7 @@ import type {
 } from "../../onchain/index.js";
 import {
   AddressMap,
+  DEGEN_NFT_SIGNATURE,
   isRWAFactory,
   SecuritizeRWAFactory,
 } from "../../onchain/index.js";
@@ -134,7 +134,12 @@ export class ExecuteApi implements IOpportunitiesExecute {
       return {};
 
     const { creditManager, wallet: accountOwner, chainId } = request;
-    if (!(await signatureOpeningGate(sdk, creditManager))) return {};
+    const suite = sdk.marketRegister.findCreditManager(creditManager);
+    const gate = suite.creditFacade.degenNFT;
+    if (!gate) return {};
+    const type = gate.contractType ?? (await gate.loadContractType());
+    if (type !== DEGEN_NFT_SIGNATURE) return {};
+    suite.assertSupportsInlineOpeningApproval();
     const degenNFTData = await this.#signer.requestOpeningData({
       chainId,
       creditManager,
