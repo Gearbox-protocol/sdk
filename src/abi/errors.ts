@@ -1,8 +1,14 @@
+const notEnoughSignersException = {
+  type: "error",
+  inputs: [],
+  name: "NotEnoughSignersException",
+} as const;
+
 export const iRedstonePriceFeedExceptionsAbi = [
   { type: "error", inputs: [], name: "DataPackageTimestampIncorrect" },
   { type: "error", inputs: [], name: "DuplicateSignersException" },
   { type: "error", inputs: [], name: "IncorrectSignersThresholdException" },
-  { type: "error", inputs: [], name: "NotEnoughSignersException" },
+  notEnoughSignersException,
   { type: "error", inputs: [], name: "RedstonePayloadTimestampIncorrect" },
 ] as const;
 
@@ -369,6 +375,38 @@ export const safeERC20ErrorsAbi = [
   },
 ] as const;
 
+// SignatureDegenNFT and its inherited OpenZeppelin ShortStrings errors.
+const signatureDegenNFTSpecificErrors = [
+  { name: "OpeningParamsMismatchException", type: "error", inputs: [] },
+  {
+    name: "CallerIsNotCreditFacadeException",
+    type: "error",
+    inputs: [{ type: "address", name: "caller" }],
+  },
+  {
+    name: "CallerIsNotEmergencyAdminException",
+    type: "error",
+    inputs: [{ type: "address", name: "caller" }],
+  },
+  { name: "CannotOpenException", type: "error", inputs: [] },
+  { name: "InvalidSignatureParamsException", type: "error", inputs: [] },
+  { name: "IncorrectSignerSortingException", type: "error", inputs: [] },
+  { name: "IncorrectNonceException", type: "error", inputs: [] },
+  { name: "ZeroSignaturesRequiredException", type: "error", inputs: [] },
+  { name: "StaleOpeningException", type: "error", inputs: [] },
+  { name: "InvalidShortString", type: "error", inputs: [] },
+  {
+    name: "StringTooLong",
+    type: "error",
+    inputs: [{ type: "string", name: "str" }],
+  },
+] as const;
+
+export const signatureDegenNFTErrorsAbi = [
+  notEnoughSignersException,
+  ...signatureDegenNFTSpecificErrors,
+] as const;
+
 export const errorAbis = [
   ...iERC20ErrorsAbi,
   ...safeERC20ErrorsAbi,
@@ -378,6 +416,7 @@ export const errorAbis = [
   ...ilpPriceFeedExceptionsAbi,
   ...iRouterErrorsV310Abi,
   ...iPartialLiquidationBotV310ErrorsAbi,
+  ...signatureDegenNFTSpecificErrors,
 ] as const;
 
 export type errorAbis = typeof errorAbis;

@@ -1,6 +1,10 @@
 import { type Address, isAddressEqual } from "viem";
 import { marketCompressorAbi } from "../../abi/compressors/marketCompressor.js";
-import type { MarketData, MarketFilter } from "../base/index.js";
+import type {
+  MarketData,
+  MarketFilter,
+  MarketSnapshot,
+} from "../base/index.js";
 import {
   ADDRESS_0X0,
   AP_MARKET_COMPRESSOR,
@@ -27,7 +31,7 @@ import { ZapperRegister } from "./ZapperRegister.js";
 
 /** @internal */
 export interface MarketRegistryState {
-  markets: MarketData[];
+  markets: MarketSnapshot[];
   zappers?: ZapperData[];
 }
 
@@ -231,7 +235,20 @@ export class MarketRegister extends ZapperRegister {
    **/
   public get state(): MarketRegistryState {
     return {
-      markets: this.markets.map(market => market.state),
+      markets: this.markets.map(market => ({
+        ...market.state,
+        creditManagers: market.creditManagers.map(suite => {
+          const gate = suite.creditFacade.degenNFT;
+          if (!gate) return suite.state;
+          return {
+            ...suite.state,
+            creditFacade: {
+              ...suite.state.creditFacade,
+              degenNFTChain: gate.state,
+            },
+          };
+        }),
+      })),
       zappers: this.zappersState,
     };
   }

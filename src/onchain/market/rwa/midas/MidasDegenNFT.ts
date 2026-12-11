@@ -6,8 +6,11 @@ import {
   KYC_REGISTRATION_LINKS,
   type MidasOpenAccountRequirements,
 } from "../../../../model/index.js";
-import { BaseContract, type RelaxedBaseParams } from "../../../base/index.js";
-import type { OnchainSDK } from "../../../OnchainSDK.js";
+import {
+  BaseContract,
+  type ConstructOptions,
+  type RelaxedBaseParams,
+} from "../../../base/index.js";
 import { iMidasGatewayV311Abi } from "../../adapters/abi/index.js";
 import type { GetOpenAccountRequirementsProps, IDegenNFT } from "../types.js";
 import { DEGEN_NFT_MIDAS } from "./constants.js";
@@ -31,13 +34,7 @@ export class MidasDegenNFT
   public readonly greenlistedRole: Hex;
   #mToken?: Address;
 
-  constructor(sdk: OnchainSDK, baseParams: RelaxedBaseParams) {
-    super(sdk, {
-      ...baseParams,
-      contractType: baseParams.contractType || DEGEN_NFT_MIDAS,
-      name: "MidasDegenNFT",
-      abi,
-    });
+  constructor(options: ConstructOptions, baseParams: RelaxedBaseParams) {
     if (!baseParams.serializedParams) {
       throw new Error(
         `MidasDegenNFT at ${baseParams.addr} is missing serializedParams`,
@@ -47,6 +44,12 @@ export class MidasDegenNFT
       [{ type: "address" }, { type: "address" }, { type: "bytes32" }],
       baseParams.serializedParams,
     );
+    super(options, {
+      ...baseParams,
+      contractType: baseParams.contractType || DEGEN_NFT_MIDAS,
+      name: "MidasDegenNFT",
+      abi,
+    });
     this.gateway = gateway;
     this.accessControl = accessControl;
     this.greenlistedRole = greenlistedRole;

@@ -1,5 +1,9 @@
 import type { WithdrawalsState } from "../accounts/withdrawal-compressor/types.js";
-import type { MarketData, TokensMetaState } from "../base/index.js";
+import type {
+  BaseParams,
+  MarketSnapshot,
+  TokensMetaState,
+} from "../base/index.js";
 import type { NetworkType } from "../chain/chains.js";
 import type { AddressProviderState } from "../core/index.js";
 import type { ZapperData } from "../market/index.js";
@@ -43,7 +47,7 @@ export interface GearboxState<Plugins extends PluginsMap = {}> {
   /**
    * All loaded market data.
    **/
-  markets: MarketData[];
+  markets: MarketSnapshot[];
   /**
    * Metadata of all known tokens, including the extended data (contract types,
    * serialized params) that has no compressor of its own.
@@ -53,6 +57,8 @@ export interface GearboxState<Plugins extends PluginsMap = {}> {
    * RWA compressor state snapshot, if RWA factories were loaded.
    **/
   rwa?: RWAState;
+  /** @deprecated Older snapshots stored NFT metadata at chain level. Read during hydration only. */
+  degenNFTs?: BaseParams[];
   /**
    * All loaded zappers, keyed implicitly by their `pool` field.
    *
