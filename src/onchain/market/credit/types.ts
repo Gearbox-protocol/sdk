@@ -22,6 +22,7 @@ import type {
 } from "../../types/index.js";
 import type { AddressMap } from "../../utils/index.js";
 import type { IAdapterContract } from "../adapters/index.js";
+import type { FacadeDegenNFT } from "../degen-nft/FacadeDegenNFT.js";
 import type { PriceUpdate } from "../pricefeeds/index.js";
 import type { RampEvent } from "./CreditConfiguratorV310Contract.js";
 
@@ -192,10 +193,8 @@ export interface ICreditManagerContract extends IBaseContract {
  * transactions such as open, close, liquidate, and multicall.
  */
 export interface ICreditFacadeContract extends IBaseContract {
-  /**
-   * Degen NFT address (`address(0)` when Degen mode is disabled).
-   */
-  degenNFT: Address;
+  /** The facade’s opening gate and any chained gate. Undefined when Degen mode is disabled. */
+  readonly degenNFT?: FacadeDegenNFT;
   /**
    * Bot list address.
    */
@@ -383,7 +382,10 @@ type _CreditManagerContractNoAbiDrift = AssertAssignable<
 >;
 
 // Same check for ICreditFacadeContract / CreditFacadeState.
-type CreditFacadeStateFields = Omit<CreditFacadeState, "baseParams">;
+type CreditFacadeStateFields = Omit<
+  CreditFacadeState,
+  "baseParams" | "degenNFT"
+>;
 type _CreditFacadeContractCoversAbi = AssertAssignable<
   Pick<ICreditFacadeContract, keyof CreditFacadeStateFields>,
   CreditFacadeStateFields

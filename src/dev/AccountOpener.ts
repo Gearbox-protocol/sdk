@@ -1,11 +1,5 @@
 import type { Address, Hash, Hex, PrivateKeyAccount } from "viem";
-import {
-  BaseError,
-  erc20Abi,
-  isAddress,
-  parseEther,
-  parseEventLogs,
-} from "viem";
+import { BaseError, erc20Abi, parseEther, parseEventLogs } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { iCreditFacadeV310Abi } from "../abi/310/generated.js";
 import { ierc20Abi } from "../abi/iERC20.js";
@@ -20,7 +14,6 @@ import type {
   RawTx,
 } from "../onchain/index.js";
 import {
-  ADDRESS_0X0,
   AddressMap,
   AddressSet,
   AssetsMap,
@@ -734,8 +727,8 @@ export class AccountOpener extends SDKConstruct {
       // 10% more to be safe
       claims.inc(cm.underlying, (minDebt * 11n) / 10n);
 
-      if (isAddress(degenNFT) && degenNFT !== ADDRESS_0X0) {
-        degenNFTS[degenNFT] = (degenNFTS[degenNFT] ?? 0) + 1;
+      if (degenNFT) {
+        degenNFTS[degenNFT.address] = (degenNFTS[degenNFT.address] ?? 0) + 1;
       }
     }
 
