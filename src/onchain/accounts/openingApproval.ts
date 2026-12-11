@@ -9,7 +9,11 @@ import {
 } from "viem";
 import { iCreditFacadeV310Abi } from "../../abi/310/generated.js";
 import { iVersionAbi } from "../../abi/iVersion.js";
-import { UnsupportedOpeningApprovalError } from "../market/credit/errors.js";
+import type { OpeningSignature } from "../../model/openingApproval.js";
+import {
+  InvalidOpeningApprovalError,
+  UnsupportedOpeningApprovalError,
+} from "../market/credit/errors.js";
 import type { OnchainSDK } from "../OnchainSDK.js";
 
 /** The facade owns the current gate, including when a caller hydrated an older snapshot. */
@@ -24,6 +28,7 @@ export function readOpeningGate(sdk: OnchainSDK, facade: Address) {
 export async function signatureOpeningGate(
   sdk: OnchainSDK,
   creditManager: Address,
+  mode: "inline" | "standalone" = "inline",
 ): Promise<Address | undefined> {
   const suite = sdk.marketRegister.findCreditManager(creditManager);
   const { address: facade, version } = suite.creditFacade;
@@ -52,7 +57,29 @@ export async function signatureOpeningGate(
   }
   if (contractType !== stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 }))
     return undefined;
-  if (version < 311 || suite.rwaFactory)
+  if (mode === "inline" && (version < 311 || suite.rwaFactory))
     throw new UnsupportedOpeningApprovalError(suite.creditFacade.address);
   return degenNFT;
+}
+
+export function validateOpeningSignatures(
+  signatures: readonly OpeningSignature[],
+  creditManager: Address,
+  accountOwner: Address,
+): void {
+  const first = signatures[0];
+  if (
+    !first ||
+    signatures.some(
+      s =>
+        !isAddressEqual(s.creditManager, creditManager) ||
+        !isAddressEqual(s.accountOwner, accountOwner) ||
+        s.deadline !== first.deadline ||
+        s.nonce !== first.nonce,
+    )
+  ) {
+    throw new InvalidOpeningApprovalError(
+      "Opening approval does not match account request",
+    );
+  }
 }
