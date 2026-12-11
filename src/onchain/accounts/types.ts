@@ -178,6 +178,13 @@ export interface ClaimFarmRewardsProps extends PrepareUpdateQuotasProps {
   tokensToClaim: Asset[];
 }
 
+export interface ApproveOpeningProps {
+  creditManager: Address;
+  accountOwner: Address;
+  /** ABI-encoded signatures returned by requestOpeningData. */
+  degenNFTData: Hex;
+}
+
 export interface OpenCAProps extends PrepareUpdateQuotasProps {
   openingApproval?: OpeningApproval;
   /** Encoded gate payload for a fresh facade opening. */
@@ -470,6 +477,9 @@ export interface ICreditAccountsService extends Construct {
     creditManager: Address,
     props: GetOpenAccountRequirementsProps,
   ): Promise<RWAOpenAccountRequirements | undefined>;
+
+  /** Builds a transaction to store a signed opening approval on the manager's DegenNFT. */
+  approveOpening(props: ApproveOpeningProps): Promise<RawTx>;
 
   /**
    * Executes swap specified by given calls, update quotas of affected tokens
