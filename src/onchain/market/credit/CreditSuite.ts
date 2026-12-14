@@ -7,13 +7,16 @@ import type {
   Token,
   UnderlyingToken,
 } from "../../../model/index.js";
-import type { CreditAccountData, CreditSuiteState } from "../../base/index.js";
+import type {
+  CreditAccountData,
+  CreditSuiteSnapshot,
+} from "../../base/index.js";
 import { SDKConstruct } from "../../base/index.js";
 import {
   getAccountTargetCollateral,
   getLegacyStrategyTarget,
 } from "../../chain/chains.js";
-import { ADDRESS_0X0, PERCENTAGE_FACTOR, RAY } from "../../constants/index.js";
+import { PERCENTAGE_FACTOR, RAY } from "../../constants/index.js";
 import type { OnchainSDK } from "../../OnchainSDK.js";
 import type { IRouterContract } from "../../router/index.js";
 import type {
@@ -21,11 +24,12 @@ import type {
   MultiCall,
   RawTx,
 } from "../../types/index.js";
-import { AddressMap } from "../../utils/index.js";
+import { AddressMap, AddressSet } from "../../utils/index.js";
+import type { FacadeDegenNFT } from "../degen-nft/FacadeDegenNFT.js";
+import { SignatureDegenNFT } from "../degen-nft/SignatureDegenNFT.js";
 import type { MarketConfiguratorContract } from "../MarketConfiguratorContract.js";
 import type { MarketSuite } from "../MarketSuite.js";
 import { optimalHFForPartialLiquidation } from "../math.js";
-import { createDegenNFT } from "../rwa/createDegenNFT.js";
 import type { IDegenNFT, IRWAFactory } from "../rwa/types.js";
 import { strategyName as formatStrategyName } from "../strategyName.js";
 import { CreditSuiteStrategy } from "./CreditSuiteStrategy.js";
@@ -88,7 +92,7 @@ export class CreditSuite extends SDKConstruct {
   /**
    * Original compressor contract snapshot for this credit suite.
    */
-  public readonly state: CreditSuiteState;
+  public readonly state: CreditSuiteSnapshot;
   /**
    * Human-readable credit manager name from the core contract state.
    */
@@ -100,7 +104,7 @@ export class CreditSuite extends SDKConstruct {
    * @param sdk - Attached SDK instance.
    * @param data - Parent market snapshot part that contains the credit suite data.
    */
-  constructor(sdk: OnchainSDK, data: CreditSuiteState) {
+  constructor(sdk: OnchainSDK, data: CreditSuiteSnapshot) {
     super(sdk);
     this.name = data.creditManager.name;
 
@@ -155,22 +159,37 @@ export class CreditSuite extends SDKConstruct {
   }
 
   /**
-   * KYC-gated degen NFT on this suite's facade, loaded on first use.
-   * `undefined` when the facade has none, or when the NFT is not a KYC gate.
+   * KYC gate used by this suite, including a gate chained behind a signature NFT.
    */
   public degenNFT(): Promise<IDegenNFT | undefined> {
-    const address = this.creditFacade.degenNFT;
-    if (isAddressEqual(address, ADDRESS_0X0)) {
-      return Promise.resolve(undefined);
-    }
+    const gate = this.creditFacade.degenNFT;
+    if (!gate) return Promise.resolve(undefined);
     const factoryNft = this.rwaFactory?.degenNFT;
-    if (factoryNft && isAddressEqual(factoryNft.address, address)) {
+    if (factoryNft && isAddressEqual(factoryNft.address, gate.address)) {
       return Promise.resolve(factoryNft as IDegenNFT);
     }
-    if (!this.#degenNFT) {
-      this.#degenNFT = createDegenNFT(this.sdk, address);
-    }
+    this.#degenNFT ??= this.#loadKycGate(gate).catch(error => {
+      this.#degenNFT = undefined;
+      throw error;
+    });
     return this.#degenNFT;
+  }
+
+  async #loadKycGate(gate: FacadeDegenNFT): Promise<IDegenNFT | undefined> {
+    const seen = new AddressSet();
+    let node: FacadeDegenNFT | undefined = gate;
+    while (node) {
+      if (seen.has(node.address))
+        throw new Error(`Circular Degen NFT chain at ${node.address}`);
+      seen.add(node.address);
+      const contract = await node.load();
+      if (!(contract instanceof SignatureDegenNFT)) {
+        if (!contract) this.#degenNFT = undefined;
+        return contract;
+      }
+      node = node.next;
+    }
+    return undefined;
   }
 
   /**
@@ -192,6 +211,12 @@ export class CreditSuite extends SDKConstruct {
       : this.creditFacade.multicall(creditAccount, calls);
   }
 
+  /** @internal Inline approvals require a direct facade with the four-argument opening call. */
+  public assertSupportsInlineOpeningApproval(): void {
+    if (this.creditFacade.version < 311 || this.rwaFactory)
+      throw new UnsupportedOpeningApprovalError(this.creditFacade.address);
+  }
+
   /**
    * Builds a transaction that opens a new credit account in this suite.
    *
@@ -207,9 +232,8 @@ export class CreditSuite extends SDKConstruct {
     rwaOptions?: RWAOperationArgs,
     degenNFTData?: Hex,
   ): RawTx {
+    if (degenNFTData !== undefined) this.assertSupportsInlineOpeningApproval();
     const { rwaFactory } = this;
-    if (degenNFTData && rwaFactory)
-      throw new UnsupportedOpeningApprovalError(this.creditFacade.address);
     return rwaFactory
       ? rwaFactory.openCreditAccount(
           this.creditManager.address,

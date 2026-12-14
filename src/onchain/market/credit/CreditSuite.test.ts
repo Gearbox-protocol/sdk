@@ -6,8 +6,7 @@ import { ADDRESS_0X0 } from "../../constants/index.js";
 import type { OnchainSDK } from "../../OnchainSDK.js";
 import type { MultiCall } from "../../types/index.js";
 import { AddressMap } from "../../utils/index.js";
-import { createDegenNFT } from "../rwa/createDegenNFT.js";
-import type { IDegenNFT } from "../rwa/types.js";
+import { SignatureDegenNFT } from "../degen-nft/SignatureDegenNFT.js";
 import { CreditSuite } from "./CreditSuite.js";
 import createCreditConfigurator from "./createCreditConfigurator.js";
 import createCreditFacade from "./createCreditFacade.js";
@@ -22,7 +21,6 @@ import type {
 vi.mock("./createCreditConfigurator.js", () => ({ default: vi.fn() }));
 vi.mock("./createCreditFacade.js", () => ({ default: vi.fn() }));
 vi.mock("./createCreditManager.js", () => ({ default: vi.fn() }));
-vi.mock("../rwa/createDegenNFT.js", () => ({ createDegenNFT: vi.fn() }));
 
 const WETH = getAddress("0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2");
 const CBETH = getAddress("0xBe9895146f7AF43049ca1c1AE358B0541Ea49704");
@@ -331,15 +329,22 @@ describe("CreditSuite.maxBorrowAmount", () => {
 
 const DEGEN = getAddress("0x1111111111111111111111111111111111111111");
 
-const create = vi.mocked(createDegenNFT);
+const load = vi.fn();
 
 beforeEach(() => {
-  create.mockReset();
+  load.mockReset();
 });
 
 function degenSuite(degenNFT: Address): CreditSuite {
   vi.mocked(createCreditFacade).mockReturnValue({
-    degenNFT,
+    degenNFT:
+      degenNFT === ADDRESS_0X0
+        ? undefined
+        : {
+            address: degenNFT,
+            load: () => load(degenNFT),
+            next: { address: WETH, load: () => load(WETH) },
+          },
   } as unknown as ICreditFacadeContract);
   vi.mocked(createCreditManager).mockReturnValue(
     {} as unknown as ICreditManagerContract,
@@ -361,17 +366,27 @@ function degenSuite(degenNFT: Address): CreditSuite {
 describe("CreditSuite.degenNFT", () => {
   it("returns undefined without RPC when the facade has no degen NFT", async () => {
     await expect(degenSuite(ADDRESS_0X0).degenNFT()).resolves.toBeUndefined();
-    expect(create).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
   });
 
-  it("loads once and reuses the cached promise", async () => {
-    const nft = { protocol: "midas" } as IDegenNFT;
-    create.mockResolvedValue(nft);
+  it("retries an unresolved child and shares the resolved KYC gate", async () => {
+    const signatureGate = Object.assign(
+      Object.create(SignatureDegenNFT.prototype),
+      { address: DEGEN, nextDegenNFT: WETH },
+    );
+    const kyc = { protocol: "midas" };
+    load.mockResolvedValueOnce(signatureGate).mockResolvedValueOnce(undefined);
     const suite = degenSuite(DEGEN);
-    await expect(suite.degenNFT()).resolves.toBe(nft);
-    await expect(suite.degenNFT()).resolves.toBe(nft);
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith(expect.anything(), DEGEN);
+    await expect(suite.degenNFT()).resolves.toBeUndefined();
+    load
+      .mockClear()
+      .mockResolvedValueOnce(signatureGate)
+      .mockResolvedValueOnce(kyc);
+    const lookup = suite.degenNFT();
+    expect(suite.degenNFT()).toBe(lookup);
+    await expect(lookup).resolves.toBe(kyc);
+    await expect(suite.degenNFT()).resolves.toBe(kyc);
+    expect(load.mock.calls).toEqual([[DEGEN], [WETH]]);
   });
 });
 

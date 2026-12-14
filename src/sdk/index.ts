@@ -1,9 +1,12 @@
+export { rateCurveFromUpdate } from "../offchain/pendingUpdates/rateCurveFromUpdate.js";
 export * from "./AbstractNamespace.js";
 export * from "./analytics/index.js";
 export * from "./errors/index.js";
 export * from "./execute/index.js";
 export * from "./GearboxSDK.js";
 export * from "./liquidations/index.js";
+export * from "./notifications/getQuotaBufferSeverity.js";
+export * from "./notifications/types.js";
 export * from "./opportunities/index.js";
 export * from "./positions/index.js";
 export * from "./prepare/index.js";

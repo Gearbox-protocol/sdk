@@ -1,4 +1,14 @@
-import type { ChainId } from "../model/index.js";
+import type {
+  ChainId,
+  CreditManagerPendingUpdateSubject,
+  CreditSuiteUpdate,
+  MarketUpdate,
+  PendingUpdate,
+  PendingUpdateSubject,
+  PoolPendingUpdateSubject,
+  PositionPendingUpdate,
+  PositionPendingUpdateSubject,
+} from "../model/index.js";
 import type { GearboxAPI, GearboxAPIOptions } from "../offchain/index.js";
 import type {
   MultichainAttachOptions,
@@ -9,6 +19,7 @@ import type {
 import type { ILogger } from "../onchain/types/logger.js";
 import type { IAnalyticsByMode } from "./analytics/types.js";
 import type { ILiquidationsByMode } from "./liquidations/types.js";
+import type { INotificationsByMode } from "./notifications/types.js";
 import type { IOpportunities } from "./opportunities/types.js";
 import type { IPositions } from "./positions/types.js";
 import type { IPreviewByMode } from "./preview/types.js";
@@ -125,6 +136,20 @@ export interface OnchainByMode {
   both: MultichainSDK;
 }
 
+interface IPendingUpdates {
+  (subject: PoolPendingUpdateSubject): Promise<MarketUpdate[]>;
+  (subject: CreditManagerPendingUpdateSubject): Promise<CreditSuiteUpdate[]>;
+  (subject: PositionPendingUpdateSubject): Promise<PositionPendingUpdate[]>;
+  (subject: PendingUpdateSubject): Promise<PendingUpdate[]>;
+}
+
+/** Pending updates are available when the SDK has a backend. */
+export interface IPendingUpdatesByMode {
+  onchain: undefined;
+  offchain: IPendingUpdates;
+  both: IPendingUpdates;
+}
+
 /**
  * Public contract of {@link GearboxSDK}: every namespace and sub-construction,
  * gated by {@link Mode}. Escape hatches `onchain` and `offchain` are not part
@@ -175,6 +200,8 @@ export interface IGearboxSDK<M extends Mode = Mode> {
    * Namespace for claimable rewards. Absent in `offchain` mode.
    **/
   readonly rewards: IRewardsByMode[M];
+  readonly pendingUpdates: IPendingUpdatesByMode[M];
+  readonly notifications: INotificationsByMode[M];
 }
 
 /**

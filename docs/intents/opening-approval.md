@@ -1,12 +1,16 @@
 # Signature-gated account opening
 
-Prepare a strategy, loan or empty credit account using the opportunities API. Pass the successful preparation to `sdk.opportunities.execute.buildTx(request)`. For a fresh opening, the builder reads the facade’s current gate and checks its contract type. A signature gate requires a compatible direct facade. Existing-account operations skip signing.
+Prepare a strategy, loan or empty credit account using the opportunities API. Pass the successful preparation to `sdk.opportunities.execute.buildTx(request)`. For a fresh opening, the builder uses the facade’s gate address from market state. It reads the NFT type on demand only if warmup or the snapshot did not supply it. Inline approvals require a direct facade at v3.11 or later. Existing-account operations skip signing.
+
+On a loaded credit suite, `creditFacade.degenNFT` is a contract wrapper, or `undefined` for an ungated facade. Use `degenNFT.address` for the address and `degenNFT.contract` for the parsed provider contract. `await degenNFT.load()` loads missing metadata. The wrapper’s `next` property exposes a signature gate’s child. Snapshots retain the raw facade address and save loaded NFT metadata in `creditFacade.degenNFTChain`.
 
 For a signature gate, the SDK posts exactly `chainId`, `creditManager` and `accountOwner` to the aggregator. It accepts a successful JSON response with a nonempty, byte-aligned hex `degenNFTData` and passes those bytes unchanged as the fourth argument to `openCreditAccount`. The contract verifies the nonce, deadline and signatures during simulation or execution.
 
 Custom signers implement `requestOpeningData({ chainId, creditManager, accountOwner })` and return the encoded hex payload. Callers with an existing `openingApproval` can still supply it explicitly.
 
 The default aggregate endpoint is `https://signer.gearbox.finance/opening-signatures`. For another deployment, set `openingSignerUrl` on a `GearboxAPI` instance or `offchain.openingSignerUrl` in combined mode. Pass the full aggregate URL, including any deployment prefix such as `/prod/`. Set the option to `null` to disable requests. Applications migrating from `openingSignerRegistries` should replace it with their deployment’s aggregate URL.
+
+For a standalone approval, pass the signer payload to `onchainSdk.accounts.approveOpening({ creditManager, accountOwner, degenNFTData })`. Submit the returned transaction to the NFT and wait for confirmation. Then build the opening with `onchainSdk.accounts.openCA` and omit the approval data. This flow also works on v3.10 facades.
 
 ## Handling failures
 

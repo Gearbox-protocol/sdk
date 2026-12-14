@@ -1,5 +1,6 @@
 export * from "./adapters/index.js";
 export * from "./credit/index.js";
+export * from "./degen-nft/index.js";
 export * from "./MarketRegister.js";
 export * from "./MarketSuite.js";
 export * from "./math.js";

@@ -198,6 +198,9 @@ describe("parseFunctionDataV2", () => {
       },
     });
     expect(() =>
+      decodeFunctionData({ abi: makeTestFacade().abi, data: tx.callData }),
+    ).toThrow();
+    expect(() =>
       makeTestFacade().openCreditAccount(ON_BEHALF_OF, [], 0n, "0x1234"),
     ).toThrow("Inline opening signatures");
   });

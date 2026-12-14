@@ -15,6 +15,8 @@ export * from "./openingApproval.js";
 export * from "./openingApproval.schema.js";
 export * from "./opportunities.js";
 export * from "./opportunities.schema.js";
+export * from "./pendingUpdates.js";
+export * from "./pendingUpdates.schema.js";
 export * from "./positions.js";
 export * from "./positions.schema.js";
 export * from "./previews.js";

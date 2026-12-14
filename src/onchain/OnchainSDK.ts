@@ -39,7 +39,7 @@ import {
   SdkNotAttachedError,
   SdkStateVersionMismatchError,
 } from "./core/index.js";
-import { RWARegistry } from "./market/index.js";
+import { FacadeDegenNFT, RWARegistry } from "./market/index.js";
 import { MarketRegister } from "./market/MarketRegister.js";
 import { UpdatablePriceFeedRegistry } from "./market/pricefeeds/index.js";
 import { OpportunitiesService } from "./opportunities/index.js";
@@ -464,7 +464,7 @@ export class OnchainSDK<
   /**
    * @internal
    * Pass 2 of attach: loads the data that is read synchronously afterwards
-   * (zappers, withdrawable assets, extended token data) in a single multicall.
+   * (zappers, withdrawable assets, token and Degen NFT metadata) in a single multicall.
    *
    * Also re-run after a sync that reloaded the markets these caches derive from.
    *
@@ -475,6 +475,11 @@ export class OnchainSDK<
       this.client,
       [
         this.marketRegister.getLoadZappersMulticall(force),
+        ...FacadeDegenNFT.warmupBatches(
+          this.marketRegister.creditManagers.map(
+            suite => suite.creditFacade.degenNFT,
+          ),
+        ),
         ...(this.#withdrawalCompressor
           ? [
               this.#withdrawalCompressor.getLoadWithdrawableAssetsMulticall(
@@ -548,6 +553,10 @@ export class OnchainSDK<
 
     this.#rwa = new RWARegistry(this);
     this.#rwa.setState(state.rwa);
+    for (const suite of this.marketRegister.creditManagers) {
+      const chain = suite.state.creditFacade.degenNFTChain ?? state.degenNFTs;
+      if (chain) suite.creditFacade.degenNFT?.hydrate(chain);
+    }
 
     if (state.withdrawals) {
       this.#withdrawalCompressor?.hydrate(state.withdrawals);

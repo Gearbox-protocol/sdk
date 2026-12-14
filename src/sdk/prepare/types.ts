@@ -705,6 +705,7 @@ export interface IOpportunitiesPrepare {
   getQuotaBufferState(
     position: Position,
     extraQuotas?: readonly (Pick<Asset, "token"> & { quota: bigint })[],
+    quotaBufferBps?: Bps,
   ): QuotaBufferState | undefined;
 
   /**

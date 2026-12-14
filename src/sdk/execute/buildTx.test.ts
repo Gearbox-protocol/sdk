@@ -3,13 +3,17 @@ import {
   type Address,
   custom,
   decodeFunctionData,
+  encodeAbiParameters,
   getAddress,
   type Hex,
   stringToHex,
   zeroAddress,
 } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openWithDataAbi } from "../../abi/signatureDegenNFT.js";
+import {
+  openWithDataAbi,
+  signatureDegenNFTStateParams,
+} from "../../abi/signatureDegenNFT.js";
 import type {
   Curator,
   SDKResult,
@@ -17,7 +21,12 @@ import type {
   UnderlyingToken,
 } from "../../model/index.js";
 import { GearboxAPI } from "../../offchain/GearboxAPI.js";
-import { json_parse, OnchainSDK, type RawTx } from "../../onchain/index.js";
+import {
+  CreditSuite,
+  json_parse,
+  OnchainSDK,
+  type RawTx,
+} from "../../onchain/index.js";
 import type {
   BorrowResult,
   EmptyCreditAccountResult,
@@ -87,6 +96,10 @@ function mockChain(overrides?: {
   addLiquidity?: unknown;
   account?: unknown;
   requirements?: unknown;
+  gate?: Address;
+  gateType?: string;
+  facadeVersion?: number;
+  rwaFactory?: object;
 }) {
   const txs = {
     deposit: rawTx("deposit"),
@@ -98,7 +111,20 @@ function mockChain(overrides?: {
   const sdk = {
     marketRegister: {
       findCreditManager: () => ({
-        creditFacade: { address: POOL, version: 311 },
+        rwaFactory: overrides?.rwaFactory,
+        assertSupportsInlineOpeningApproval:
+          CreditSuite.prototype.assertSupportsInlineOpeningApproval,
+        creditFacade: {
+          address: POOL,
+          version: overrides?.facadeVersion ?? 311,
+          degenNFT:
+            overrides?.gate && overrides.gate !== zeroAddress
+              ? {
+                  address: overrides.gate,
+                  contractType: overrides.gateType,
+                }
+              : undefined,
+        },
       }),
     },
     client: {
@@ -595,11 +621,10 @@ describe("buildTx — openEmpty", () => {
     sim,
   } as const;
   function gatedChain() {
-    const chain = mockChain();
-    chain.sdk.client.readContract
-      .mockResolvedValueOnce(POOL)
-      .mockResolvedValueOnce(stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 }));
-    return chain;
+    return mockChain({
+      gate: POOL,
+      gateType: "DEGEN_NFT::SIGNATURE",
+    });
   }
   afterEach(() => vi.restoreAllMocks());
 
@@ -609,12 +634,10 @@ describe("buildTx — openEmpty", () => {
   ] as const)(
     "builds without a signer when the facade has %s",
     async (_label, gate) => {
-      const { sdk, txs } = mockChain();
-      sdk.client.readContract.mockResolvedValueOnce(gate);
-      if (gate !== zeroAddress)
-        sdk.client.readContract.mockResolvedValueOnce(
-          stringToHex("DEGEN_NFT::MIDAS", { size: 32 }),
-        );
+      const { sdk, txs } = mockChain({
+        gate,
+        gateType: gate === zeroAddress ? undefined : "DEGEN_NFT::MIDAS",
+      });
       const signer = new GearboxAPI({
         chainIds: [CHAIN_ID],
         openingSignerUrl: null,
@@ -626,15 +649,38 @@ describe("buildTx — openEmpty", () => {
       );
       await expect(execute.buildTx(openingRequest)).resolves.toBe(txs.open);
       expect(signing).not.toHaveBeenCalled();
+      expect(sdk.client.readContract).not.toHaveBeenCalled();
       expect(sdk.accounts.openCA).toHaveBeenCalledWith(
         expect.not.objectContaining({ degenNFTData: expect.anything() }),
       );
     },
   );
 
-  it.each(["default", "configured"])(
-    "forwards the opaque payload from the %s signer after only the two gate reads",
-    async mode => {
+  it.each([{ facadeVersion: 310 }, { rwaFactory: {} }])(
+    "rejects an unsupported inline opening before requesting a signature",
+    async overrides => {
+      const { execute } = mockChain({
+        gate: POOL,
+        gateType: "DEGEN_NFT::SIGNATURE",
+        ...overrides,
+      });
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(new Error("unexpected signer request"));
+      await expect(execute.buildTx(openingRequest)).rejects.toThrow(
+        "Inline opening signatures",
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["default", "legacy", ["contractType"]],
+    ["configured", "warm", []],
+    ["default", "chain-level metadata", []],
+  ] as const)(
+    "forwards the opaque payload from the %s signer with a %s snapshot",
+    async (mode, snapshotKind, expectedReads) => {
       const sdk = new OnchainSDK("Mainnet", {
         transport: custom({
           request: async () => {
@@ -654,13 +700,40 @@ describe("buildTx — openEmpty", () => {
       const suite = snapshot.markets[0].creditManagers[0];
       suite.creditFacade.baseParams.version = 311n;
       const creditManager = suite.creditManager.baseParams.addr;
+      const gateType = stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 });
+      suite.creditFacade.degenNFT = POOL;
+      if (snapshotKind !== "legacy") {
+        const chain = [
+          {
+            addr: POOL,
+            version: 310n,
+            contractType: gateType,
+            serializedParams: encodeAbiParameters(
+              signatureDegenNFTStateParams,
+              [POOL, CREDIT_MANAGER, 1, zeroAddress],
+            ),
+          },
+        ];
+        if (snapshotKind === "warm") suite.creditFacade.degenNFTChain = chain;
+        else snapshot.degenNFTs = chain;
+      }
       sdk.hydrate(snapshot);
-      const reads = vi
-        .spyOn(sdk.client, "readContract")
-        .mockResolvedValueOnce(POOL)
-        .mockResolvedValueOnce(
-          stringToHex("DEGEN_NFT::SIGNATURE", { size: 32 }),
+      const runtimeGate =
+        sdk.marketRegister.findCreditManager(creditManager).creditFacade
+          .degenNFT;
+      expect(runtimeGate?.address).toBe(POOL);
+      if (snapshotKind !== "legacy") {
+        expect(runtimeGate?.contract?.contractType).toBe(
+          "DEGEN_NFT::SIGNATURE",
         );
+        const saved = sdk.state;
+        expect(saved.degenNFTs).toBeUndefined();
+        expect(
+          saved.markets[0].creditManagers[0].creditFacade.degenNFTChain,
+        ).toEqual(runtimeGate?.state);
+      }
+      const reads = vi.spyOn(sdk.client, "readContract");
+      if (snapshotKind === "legacy") reads.mockResolvedValueOnce(gateType);
       const customUrl = "https://example.test/prod/opening-signatures";
       const signer =
         mode === "configured"
@@ -672,10 +745,9 @@ describe("buildTx — openEmpty", () => {
         .spyOn(globalThis, "fetch")
         .mockResolvedValue(Response.json({ degenNFTData: "0xBeEf" }));
       const tx = await execute.buildTx({ ...openingRequest, creditManager });
-      expect(reads.mock.calls.map(([p]) => p.functionName)).toEqual([
-        "degenNFT",
-        "contractType",
-      ]);
+      expect(reads.mock.calls.map(([p]) => p.functionName)).toEqual(
+        expectedReads,
+      );
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(fetch).toHaveBeenCalledWith(
         mode === "configured"

@@ -1,6 +1,7 @@
 import type { ChainId } from "../model/primitives.js";
 import { OffchainAnalytics } from "./analytics/index.js";
 import { OffchainOpportunities } from "./opportunities/index.js";
+import { OffchainPendingUpdates } from "./pendingUpdates/index.js";
 import { OffchainPositions } from "./positions/index.js";
 import type { GearboxAPIOptions } from "./types.js";
 
@@ -36,11 +37,13 @@ export class GearboxAPI {
    * Namespace for the positions a wallet holds.
    **/
   public readonly positions: OffchainPositions;
+  public readonly pendingUpdates: OffchainPendingUpdates;
 
   constructor(options: GearboxAPIOptions) {
     this.chainIds = [...options.chainIds];
     this.analytics = new OffchainAnalytics(options);
     this.opportunities = new OffchainOpportunities(options);
     this.positions = new OffchainPositions(options);
+    this.pendingUpdates = new OffchainPendingUpdates(options);
   }
 }

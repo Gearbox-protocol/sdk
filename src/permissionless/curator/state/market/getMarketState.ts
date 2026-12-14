@@ -231,7 +231,7 @@ async function buildCreditManagersState(
       maxEnabledTokens: manager.maxEnabledTokens,
       collateralTokens: await buildCollateralTokensState(cm, client),
       adapters: await buildAdaptersState(cm, client, registry),
-      degenNFT: facade.degenNFT,
+      degenNFT: facade.degenNFT?.address ?? zeroAddress,
       creditFacade: facade.address,
       minDebt: Number(formatUnits(facade.minDebt, underlyingDecimals)),
       maxDebt: Number(formatUnits(facade.maxDebt, underlyingDecimals)),
@@ -365,7 +365,7 @@ async function buildPeripheryState(
     underlying: marketSuite.pool.pool.underlying,
     registered: registeredDegenNfts,
     creditManagerDegenNfts: marketSuite.creditManagers.map(
-      cm => cm.creditFacade.degenNFT,
+      cm => cm.creditFacade.degenNFT?.address ?? zeroAddress,
     ),
   });
   const degenNfts = [

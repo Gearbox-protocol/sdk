@@ -4,7 +4,7 @@ import type {
   Asset,
   ConstructOptions,
   CreditFacadeState,
-  CreditSuiteState,
+  CreditSuiteSnapshot,
   PermitResult,
 } from "../../base/index.js";
 import { ADDRESS_0X0, MAX_UINT256, MIN_INT96 } from "../../constants/index.js";
@@ -19,6 +19,7 @@ import {
   formatBNvalue,
   formatTimestamp,
 } from "../../utils/index.js";
+import { FacadeDegenNFT } from "../degen-nft/FacadeDegenNFT.js";
 import type { PriceUpdate } from "../pricefeeds/index.js";
 import type { CreditFacadeV310Abi } from "./CreditFacadeV310BaseContract.js";
 import { CreditFacadeV310BaseContract } from "./CreditFacadeV310BaseContract.js";
@@ -36,7 +37,7 @@ type abi = CreditFacadeV310Abi;
 // the abi-inferred `CreditFacadeState` fields are grafted onto the instance
 // type (they are populated at runtime via `Object.assign` in the constructor).
 export interface CreditFacadeV310Contract
-  extends Omit<CreditFacadeState, "baseParams">,
+  extends Omit<CreditFacadeState, "baseParams" | "degenNFT">,
     CreditFacadeV310BaseContract {}
 
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: typing for Object.assign
@@ -45,18 +46,26 @@ export class CreditFacadeV310Contract
   implements ICreditFacadeContract
 {
   public readonly underlying: Address;
+  public readonly degenNFT?: FacadeDegenNFT;
 
   constructor(
     options: ConstructOptions,
-    { creditFacade, creditManager }: CreditSuiteState,
+    { creditFacade, creditManager }: CreditSuiteSnapshot,
   ) {
-    const { baseParams, ...rest } = creditFacade;
+    const {
+      baseParams,
+      degenNFT,
+      degenNFTChain: _chain,
+      ...rest
+    } = creditFacade;
     super(options, {
       ...baseParams,
-      name: `CreditFacadeV310(${creditManager.name})`,
+      name: `CreditFacadeV${baseParams.version}(${creditManager.name})`,
     });
     Object.assign(this, rest);
     this.underlying = creditManager.underlying;
+    if (degenNFT !== ADDRESS_0X0)
+      this.degenNFT = new FacadeDegenNFT(options, degenNFT);
   }
 
   public override stateHuman(raw?: boolean): CreditFacadeStateHuman {
@@ -64,8 +73,8 @@ export class CreditFacadeV310Contract
     return {
       ...super.stateHuman(raw),
       expirable: this.expirable,
-      isDegenMode: this.degenNFT !== ADDRESS_0X0,
-      degenNFT: this.labelAddress(this.degenNFT),
+      isDegenMode: this.degenNFT !== undefined,
+      degenNFT: this.labelAddress(this.degenNFT?.address ?? ADDRESS_0X0),
       expirationDate: formatTimestamp(this.expirationDate),
       maxDebtPerBlockMultiplier: this.maxDebtPerBlockMultiplier,
       botList: this.labelAddress(this.botList),

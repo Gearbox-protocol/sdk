@@ -1,9 +1,17 @@
 import type { Address, Hex } from "viem";
-import { encodeAbiParameters, encodeFunctionData, isAddressEqual } from "viem";
+import {
+  decodeAbiParameters,
+  encodeAbiParameters,
+  encodeFunctionData,
+  isAddressEqual,
+} from "viem";
 import { rewardsCompressorAbi } from "../../abi/compressors/rewardsCompressor.js";
 import { iBaseRewardPoolAbi } from "../../abi/iBaseRewardPool.js";
 import { ierc4626AdapterAbi } from "../../abi/ierc4626Adapter.js";
-import { openingSignatureParams } from "../../abi/signatureDegenNFT.js";
+import {
+  openingSignatureParams,
+  signatureDegenNFTAbi,
+} from "../../abi/signatureDegenNFT.js";
 import type { RWAOpenAccountRequirements } from "../../model/index.js";
 import type { OpeningApproval } from "../../model/openingApproval.js";
 import type {
@@ -21,6 +29,8 @@ import {
 } from "../constants/index.js";
 import { InvalidOpeningApprovalError } from "../market/credit/errors.js";
 import {
+  type CreditSuite,
+  DEGEN_NFT_SIGNATURE,
   expectedBalanceDeltas,
   type PrepareUpdateQuotasProps,
   type PriceUpdate,
@@ -30,6 +40,7 @@ import type { OnchainSDK } from "../OnchainSDK.js";
 import type { RouterCASlice } from "../router/index.js";
 import type { RouterRewardsResult } from "../router/types.js";
 import type { MultiCall, RawTx } from "../types/index.js";
+import { createRawTx } from "../utils/createRawTx.js";
 import { AccountBotsService } from "./bots/index.js";
 import {
   CreditAccountCompressor,
@@ -40,8 +51,9 @@ import {
   extractQuotaTokens,
   mergePriceUpdates,
 } from "./multicall-utils.js";
-import { readOpeningGate } from "./openingApproval.js";
+import { validateOpeningSignatures } from "./openingApproval.js";
 import type {
+  ApproveOpeningProps,
   AssembleCaOperationsProps,
   AssembleClaimDelayedCallsProps,
   AssembleCloseCreditAccountCallsProps,
@@ -285,28 +297,57 @@ export class CreditAccountsServiceV310
 
   async #validateApproval(
     approval: OpeningApproval,
-    cm: Address,
+    suite: CreditSuite,
     owner: Address,
   ): Promise<void> {
-    const facade = this.sdk.marketRegister.findCreditManager(cm).creditFacade;
+    if (approval.chainId !== this.sdk.chainId)
+      throw new InvalidOpeningApprovalError(
+        "Opening approval is for a different chain",
+      );
+    const gate = suite.creditFacade.degenNFT;
     if (
-      approval.chainId !== this.sdk.chainId ||
-      !isAddressEqual(
-        await readOpeningGate(this.sdk, facade.address),
-        approval.degenNFT,
-      ) ||
-      !approval.signatures.length ||
-      approval.signatures.some(
-        s =>
-          !isAddressEqual(s.creditManager, cm) ||
-          !isAddressEqual(s.accountOwner, owner) ||
-          s.deadline !== approval.signatures[0].deadline ||
-          s.nonce !== approval.signatures[0].nonce,
-      )
+      !gate ||
+      !isAddressEqual(gate.address, approval.degenNFT) ||
+      (gate.contractType ?? (await gate.loadContractType())) !==
+        DEGEN_NFT_SIGNATURE
     )
       throw new InvalidOpeningApprovalError(
         "Opening approval does not match account request",
       );
+    suite.assertSupportsInlineOpeningApproval();
+    validateOpeningSignatures(
+      approval.signatures,
+      suite.creditManager.address,
+      owner,
+    );
+  }
+
+  /** {@inheritDoc ICreditAccountsService.approveOpening} */
+  public async approveOpening({
+    creditManager,
+    accountOwner,
+    degenNFTData,
+  }: ApproveOpeningProps): Promise<RawTx> {
+    const [signatures] = decodeAbiParameters(
+      openingSignatureParams,
+      degenNFTData,
+    );
+    validateOpeningSignatures(signatures, creditManager, accountOwner);
+    const { degenNFT } =
+      this.sdk.marketRegister.findCreditManager(creditManager).creditFacade;
+    if (
+      !degenNFT ||
+      (degenNFT.contractType ?? (await degenNFT.loadContractType())) !==
+        DEGEN_NFT_SIGNATURE
+    )
+      throw new InvalidOpeningApprovalError(
+        "Credit manager has no signature opening gate",
+      );
+    return createRawTx(degenNFT.address, {
+      abi: signatureDegenNFTAbi,
+      functionName: "approveOpening",
+      args: [signatures],
+    });
   }
 
   /** {@inheritDoc ICreditAccountsService.openCA} */
@@ -343,7 +384,7 @@ export class CreditAccountsServiceV310
         throw new InvalidOpeningApprovalError(
           "Supply either openingApproval or degenNFTData",
         );
-      await this.#validateApproval(props.openingApproval, creditManager, to);
+      await this.#validateApproval(props.openingApproval, cmSuite, to);
       const encoded = encodeAbiParameters(openingSignatureParams, [
         props.openingApproval.signatures,
       ]);
