@@ -14,8 +14,17 @@ import {
   marketUpdateSchema,
   positionPendingUpdateSchema,
 } from "../../model/pendingUpdates.schema.js";
+import { responseSchema } from "../../model/response.schema.js";
 import { AbstractOffchainNamespace } from "../AbstractOffchainNamespace.js";
 import type { GearboxAPIOptions } from "../types.js";
+
+// Older deployments return the array directly. Both formats decode to the same list.
+function pendingUpdatesResponse<S extends z.ZodType>(schema: S) {
+  return z.union([
+    responseSchema(schema).transform(({ data }) => data),
+    schema,
+  ]);
+}
 
 /** Queued parameter changes; executed and cancelled operations are excluded by the backend. */
 export class OffchainPendingUpdates extends AbstractOffchainNamespace {
@@ -43,20 +52,20 @@ export class OffchainPendingUpdates extends AbstractOffchainNamespace {
       return this.getRaw({
         path,
         query: { chainId, market: subject.pool },
-        schema: z.array(marketUpdateSchema),
+        schema: pendingUpdatesResponse(z.array(marketUpdateSchema)),
       });
     }
     if (subject.kind === "strategy") {
       return this.getRaw({
         path,
         query: { chainId, cm: subject.creditManager },
-        schema: z.array(creditSuiteUpdateSchema),
+        schema: pendingUpdatesResponse(z.array(creditSuiteUpdateSchema)),
       });
     }
     return this.getRaw({
       path,
       query: { chainId, creditAccount: subject.creditAccount },
-      schema: z.array(positionPendingUpdateSchema),
+      schema: pendingUpdatesResponse(z.array(positionPendingUpdateSchema)),
     });
   }
 }

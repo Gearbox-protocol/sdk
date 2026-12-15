@@ -120,6 +120,36 @@ describe("pending updates", () => {
     ).toEqual({ chainId: "1", cm });
   });
 
+  it("reads position updates from the backend response envelope", async () => {
+    const data = [{ eta: 123, updates: [] }];
+    const fetch = respond({
+      data,
+      meta: {
+        chains: [
+          { chainId: 1, status: "success", blockNumber: 100, timestamp: 120 },
+        ],
+      },
+    });
+    const sdk = new GearboxSDK({
+      mode: "offchain",
+      networks: ["Mainnet"],
+      offchain: { baseUrl: options.baseUrl },
+    });
+
+    expect(
+      await sdk.pendingUpdates({
+        kind: "position",
+        chainId: 1,
+        creditAccount: cm,
+      }),
+    ).toEqual(data);
+    expect(
+      Object.fromEntries(
+        new URL(String(fetch.mock.calls[0]?.[0])).searchParams,
+      ),
+    ).toEqual({ chainId: "1", creditAccount: cm });
+  });
+
   it("preserves an empty result", async () => {
     respond([]);
     expect(
