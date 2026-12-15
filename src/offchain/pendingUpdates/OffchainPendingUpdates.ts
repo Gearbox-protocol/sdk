@@ -14,17 +14,9 @@ import {
   marketUpdateSchema,
   positionPendingUpdateSchema,
 } from "../../model/pendingUpdates.schema.js";
-import { responseSchema } from "../../model/response.schema.js";
+import type { DataResponse } from "../../model/response.js";
 import { AbstractOffchainNamespace } from "../AbstractOffchainNamespace.js";
 import type { GearboxAPIOptions } from "../types.js";
-
-// Older deployments return the array directly. Both formats decode to the same list.
-function pendingUpdatesResponse<S extends z.ZodType>(schema: S) {
-  return z.union([
-    responseSchema(schema).transform(({ data }) => data),
-    schema,
-  ]);
-}
 
 /** Queued parameter changes; executed and cancelled operations are excluded by the backend. */
 export class OffchainPendingUpdates extends AbstractOffchainNamespace {
@@ -48,24 +40,34 @@ export class OffchainPendingUpdates extends AbstractOffchainNamespace {
     }
     const chainId = String(subject.chainId);
     const path = "/curators/transactions";
+    let response: DataResponse<PendingUpdate[]>;
     if (subject.kind === "pool") {
-      return this.getRaw({
+      response = await this.get({
         path,
         query: { chainId, market: subject.pool },
-        schema: pendingUpdatesResponse(z.array(marketUpdateSchema)),
+        schema: z.array(marketUpdateSchema),
       });
-    }
-    if (subject.kind === "strategy") {
-      return this.getRaw({
+    } else if (subject.kind === "strategy") {
+      response = await this.get({
         path,
         query: { chainId, cm: subject.creditManager },
-        schema: pendingUpdatesResponse(z.array(creditSuiteUpdateSchema)),
+        schema: z.array(creditSuiteUpdateSchema),
+      });
+    } else {
+      response = await this.get({
+        path,
+        query: { chainId, creditAccount: subject.creditAccount },
+        schema: z.array(positionPendingUpdateSchema),
       });
     }
-    return this.getRaw({
-      path,
-      query: { chainId, creditAccount: subject.creditAccount },
-      schema: pendingUpdatesResponse(z.array(positionPendingUpdateSchema)),
-    });
+    const chain = response.meta.chains.find(
+      ({ chainId }) => chainId === subject.chainId,
+    );
+    if (chain?.status !== "success") {
+      throw new Error(`Could not read pending updates for chain ${chainId}`, {
+        cause: chain?.error,
+      });
+    }
+    return response.data;
   }
 }

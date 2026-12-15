@@ -4,16 +4,17 @@ import type {
   PositionPendingUpdate,
 } from "../../model/index.js";
 import { GearboxSDK } from "../../sdk/GearboxSDK.js";
-import { rateCurveFromUpdate } from "./rateCurveFromUpdate.js";
 
 const creditManager = "0x1111111111111111111111111111111111111111";
 const creditAccount = "0x2222222222222222222222222222222222222222";
 const token: {
+  chainId: number;
   address: typeof creditManager;
   symbol: string;
   name: string;
   decimals: number;
 } = {
+  chainId: 1,
   address: creditManager,
   symbol: "TKN",
   name: "Token",
@@ -22,10 +23,13 @@ const token: {
 const rate = {
   functionName: "setRate",
   token,
-  stateChange: { old: 1, new: 1.5 },
+  stateChange: { old: 100, new: 150 },
 } as const;
-const netApy = { old: 12.5, new: 7.8 };
-const healthFactor = { old: 1.25, new: 1 };
+const netApy = { old: { organicApy: 1250 }, new: { organicApy: 780 } };
+const meta = {
+  chains: [{ chainId: 1, status: "success", blockNumber: 1, timestamp: 10 }],
+};
+const healthFactor = { old: 12500, new: 10000 };
 const pause = { functionName: "pause", target: "market" } as const;
 
 function makeSdk() {
@@ -39,7 +43,9 @@ function makeSdk() {
 afterEach(() => vi.restoreAllMocks());
 
 it("reads a manager without market and preserves its strategy projections", async () => {
-  const strategies = [{ token, leverage: { old: 3, new: 3 }, netApy }];
+  const strategies = [
+    { token, leverage: { old: 3, new: 3 }, netApy: { old: 1250, new: 780 } },
+  ];
   const updates: CreditSuiteUpdate[] = [
     {
       eta: 10,
@@ -49,7 +55,7 @@ it("reads a manager without market and preserves its strategy projections", asyn
   ];
   const fetch = vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(Response.json(updates));
+    .mockResolvedValueOnce(Response.json({ data: updates, meta }));
   await expect(
     makeSdk().pendingUpdates({ kind: "strategy", chainId: 1, creditManager }),
   ).resolves.toEqual(updates);
@@ -72,7 +78,7 @@ it("reads a credit account directly and keeps the group and action projections i
           token,
           rampStart: 10,
           rampDuration: 3600,
-          stateChange: { old: 85, new: 80 },
+          stateChange: { old: 8500, new: 8000 },
           healthFactor,
         },
         pause,
@@ -93,7 +99,7 @@ it("reads a credit account directly and keeps the group and action projections i
   ];
   const fetch = vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(Response.json(updates));
+    .mockResolvedValueOnce(Response.json({ data: updates, meta }));
   await expect(
     makeSdk().pendingUpdates({ kind: "position", chainId: 1, creditAccount }),
   ).resolves.toEqual(updates);
@@ -105,31 +111,18 @@ it("reads a credit account directly and keeps the group and action projections i
 
 it("rejects a malformed position projection instead of dropping it", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-    Response.json([
-      { eta: 10, healthFactor: { old: "1.25", new: 1 }, updates: [pause] },
-    ]),
+    Response.json({
+      meta,
+      data: [
+        {
+          eta: 10,
+          healthFactor: { old: "12500", new: 10000 },
+          updates: [pause],
+        },
+      ],
+    }),
   );
   await expect(
     makeSdk().pendingUpdates({ kind: "position", chainId: 1, creditAccount }),
   ).rejects.toThrow();
-});
-
-it("converts queued IRM percentages to chart points and includes both kinks", () => {
-  const curve = rateCurveFromUpdate({
-    U_1: 73.5,
-    U_2: 92.25,
-    R_base: 1,
-    R_slope1: 4,
-    R_slope2: 8,
-    R_slope3: 25,
-    isBorrowingMoreU2Forbidden: true,
-  });
-  expect(curve.borrowingLimitUtilization).toBe(9_225);
-  expect(curve.points).toEqual(
-    expect.arrayContaining([
-      { utilization: 0, borrowApy: 100, supplyApy: 0 },
-      { utilization: 7_350, borrowApy: 500, supplyApy: 368 },
-      { utilization: 9_225, borrowApy: 1_300, supplyApy: 1_199 },
-    ]),
-  );
 });

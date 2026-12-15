@@ -5,21 +5,34 @@ import { OffchainPendingUpdates } from "./OffchainPendingUpdates.js";
 
 const pool = "0x1111111111111111111111111111111111111111";
 const cm = "0x2222222222222222222222222222222222222222";
-const token = { address: pool, name: "Token", symbol: "TKN", decimals: 18 };
-const stateChange = { old: 1, new: 2 };
-const irm = {
-  U_1: 1,
-  U_2: 2,
-  R_base: 3,
-  R_slope1: 4,
-  R_slope2: 5,
-  R_slope3: 6,
-  isBorrowingMoreU2Forbidden: false,
+const token = {
+  chainId: 1,
+  address: pool,
+  name: "Token",
+  symbol: "TKN",
+  decimals: 18,
+};
+const stateChange = { old: 100, new: 200 };
+const amount = { token, valueUsd: null };
+const limitChange = {
+  old: { ...amount, value: "1000000000000000000" },
+  new: { ...amount, value: "2250000000000000000" },
+};
+const decodedLimitChange = {
+  old: { ...amount, value: 1_000_000_000_000_000_000n },
+  new: { ...amount, value: 2_250_000_000_000_000_000n },
+};
+const curve = {
+  points: [{ utilization: 0, supplyApy: 0, borrowApy: 150 }],
+  borrowingLimitUtilization: null,
+};
+const meta = {
+  chains: [{ chainId: 1, status: "success", blockNumber: 100, timestamp: 120 }],
 };
 const fees = {
-  feeLiquidation: 1,
-  liquidationPremium: 2,
-  feeLiquidationExpired: 3,
+  liquidationFee: 100,
+  liquidationPremium: 200,
+  liquidationFeeExpired: 3,
   liquidationPremiumExpired: 4,
 };
 const shared = [
@@ -27,7 +40,7 @@ const shared = [
   { functionName: "unpause" },
   {
     functionName: "updateInterestRateModel",
-    stateChange: { old: irm, new: irm },
+    stateChange: { old: curve, new: curve },
   },
   ...["setPriceFeed", "setReservePriceFeed"].map(functionName => ({
     functionName,
@@ -55,23 +68,32 @@ describe("pending updates", () => {
           {
             functionName: "setRate",
             token,
-            stateChange: { old: null, new: 2.5 },
+            stateChange: { old: 0, new: 250 },
           },
           { functionName: "addToken", token, priceFeed: cm },
           { functionName: "createCreditSuite", name: "Strategy" },
-          { functionName: "setTokenLimit", token, stateChange },
-          { functionName: "setTotalDebtLimit", stateChange },
+          { functionName: "setTokenLimit", token, stateChange: limitChange },
+          { functionName: "setTotalDebtLimit", stateChange: limitChange },
         ],
       },
     ];
-    const fetch = respond(data);
+    const fetch = respond({ meta, data });
     expect(
       await new OffchainPendingUpdates(options).list({
         kind: "pool",
         chainId: 1,
         pool,
       }),
-    ).toEqual(data);
+    ).toEqual(
+      data.map(group => ({
+        ...group,
+        updates: group.updates.map(action =>
+          "stateChange" in action && action.stateChange === limitChange
+            ? { ...action, stateChange: decodedLimitChange }
+            : action,
+        ),
+      })),
+    );
     const url = new URL(String(fetch.mock.calls[0]?.[0]));
     expect(url.pathname).toBe("/curators/transactions");
     expect(Object.fromEntries(url.searchParams)).toEqual({
@@ -90,8 +112,11 @@ describe("pending updates", () => {
               ? { ...action, target: "creditManager" }
               : action,
           ),
-          { functionName: "setCreditManagerDebtLimit", stateChange },
-          { functionName: "addCollateralToken", token, lt: 80 },
+          {
+            functionName: "setCreditManagerDebtLimit",
+            stateChange: limitChange,
+          },
+          { functionName: "addCollateralToken", token, lt: 8000 },
           {
             functionName: "rampLiquidationThreshold",
             token,
@@ -105,14 +130,23 @@ describe("pending updates", () => {
         ],
       },
     ];
-    const fetch = respond(data);
+    const fetch = respond({ meta, data });
     expect(
       await new OffchainPendingUpdates(options).list({
         kind: "strategy",
         chainId: 1,
         creditManager: cm,
       }),
-    ).toEqual(data);
+    ).toEqual(
+      data.map(group => ({
+        ...group,
+        updates: group.updates.map(action =>
+          "stateChange" in action && action.stateChange === limitChange
+            ? { ...action, stateChange: decodedLimitChange }
+            : action,
+        ),
+      })),
+    );
     expect(
       Object.fromEntries(
         new URL(String(fetch.mock.calls[0]?.[0])).searchParams,
@@ -120,15 +154,43 @@ describe("pending updates", () => {
     ).toEqual({ chainId: "1", cm });
   });
 
-  it("reads position updates from the backend response envelope", async () => {
-    const data = [{ eta: 123, updates: [] }];
+  const rateModelUpdate = {
+    functionName: "updateInterestRateModel",
+    stateChange: { old: curve, new: curve },
+  };
+
+  it("decodes position projections from the backend envelope", async () => {
+    const netApy = {
+      old: { organicApy: 1250, totalApy: 1250 },
+      new: { organicApy: -780, totalApy: -780 },
+    };
     const fetch = respond({
-      data,
-      meta: {
-        chains: [
-          { chainId: 1, status: "success", blockNumber: 100, timestamp: 120 },
-        ],
-      },
+      data: [
+        {
+          eta: 123,
+          healthFactor: { old: 12500, new: 10300 },
+          netApy,
+          updates: [
+            { ...rateModelUpdate, netApy },
+            {
+              functionName: "rampLiquidationThreshold",
+              token,
+              rampStart: 123,
+              rampDuration: 3600,
+              stateChange: { old: 8600, new: 8000 },
+              healthFactor: null,
+            },
+            {
+              functionName: "setExpirationDate",
+              stateChange: {
+                old: { expirable: true, expirationDate: null },
+                new: { expirable: true, expirationDate: 456 },
+              },
+            },
+          ],
+        },
+      ],
+      meta,
     });
     const sdk = new GearboxSDK({
       mode: "offchain",
@@ -142,7 +204,21 @@ describe("pending updates", () => {
         chainId: 1,
         creditAccount: cm,
       }),
-    ).toEqual(data);
+    ).toMatchObject([
+      {
+        eta: 123,
+        healthFactor: { old: 12500, new: 10300 },
+        netApy,
+        updates: [
+          { ...rateModelUpdate, netApy },
+          { stateChange: { old: 8600, new: 8000 }, healthFactor: null },
+          {
+            functionName: "setExpirationDate",
+            stateChange: { new: { expirationDate: 456 } },
+          },
+        ],
+      },
+    ]);
     expect(
       Object.fromEntries(
         new URL(String(fetch.mock.calls[0]?.[0])).searchParams,
@@ -150,8 +226,128 @@ describe("pending updates", () => {
     ).toEqual({ chainId: "1", creditAccount: cm });
   });
 
+  it("decodes pool limits and quota rates from the backend envelope", async () => {
+    respond({
+      meta,
+      data: [
+        {
+          eta: 123,
+          affectedCreditSuites: [cm],
+          updates: [
+            { functionName: "setTokenLimit", token, stateChange: limitChange },
+            { functionName: "setTotalDebtLimit", stateChange: limitChange },
+            {
+              functionName: "setRate",
+              token,
+              stateChange: { old: 100, new: 250 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(
+      await new OffchainPendingUpdates(options).list({
+        kind: "pool",
+        chainId: 1,
+        pool,
+      }),
+    ).toMatchObject([
+      {
+        updates: [
+          { stateChange: decodedLimitChange },
+          { stateChange: decodedLimitChange },
+          { stateChange: { old: 100, new: 250 } },
+        ],
+      },
+    ]);
+  });
+
+  it("decodes credit manager fees, limits and strategy projections", async () => {
+    const wireFee = {
+      liquidationFee: 100,
+      liquidationPremium: 200,
+      liquidationFeeExpired: 50,
+      liquidationPremiumExpired: 75,
+    };
+    const strategies = [
+      { token, leverage: { old: 7, new: 6 }, netApy: { old: 1000, new: 950 } },
+    ];
+    respond({
+      meta,
+      data: [
+        {
+          eta: 123,
+          strategies,
+          updates: [
+            {
+              functionName: "setFees",
+              stateChange: { old: wireFee, new: wireFee },
+              strategies,
+            },
+            {
+              functionName: "setCreditManagerDebtLimit",
+              stateChange: limitChange,
+            },
+            { functionName: "addCollateralToken", token, lt: 8500 },
+          ],
+        },
+      ],
+    });
+    const projections = [
+      { leverage: { old: 7, new: 6 }, netApy: { old: 1000, new: 950 } },
+    ];
+    expect(
+      await new OffchainPendingUpdates(options).list({
+        kind: "strategy",
+        chainId: 1,
+        creditManager: cm,
+      }),
+    ).toMatchObject([
+      {
+        strategies: projections,
+        updates: [
+          {
+            stateChange: {
+              new: {
+                liquidationFee: 100,
+                liquidationPremium: 200,
+                liquidationFeeExpired: 50,
+                liquidationPremiumExpired: 75,
+              },
+            },
+            strategies: projections,
+          },
+          { stateChange: decodedLimitChange },
+          { lt: 8500 },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    { chains: [{ chainId: 1, status: "error", error: "Backend unavailable" }] },
+    {
+      chains: [
+        { chainId: 42161, status: "success", blockNumber: 100, timestamp: 120 },
+      ],
+    },
+  ])(
+    "rejects an empty envelope without success for the requested chain",
+    async meta => {
+      respond({ data: [], meta });
+
+      await expect(
+        new OffchainPendingUpdates(options).list({
+          kind: "position",
+          chainId: 1,
+          creditAccount: cm,
+        }),
+      ).rejects.toThrow(/pending updates for chain 1/i);
+    },
+  );
+
   it("preserves an empty result", async () => {
-    respond([]);
+    respond({ meta, data: [] });
     expect(
       await new OffchainPendingUpdates(options).list({
         kind: "pool",
@@ -164,15 +360,19 @@ describe("pending updates", () => {
   it.each([
     [500, { message: "failed" }],
     [200, { data: [] }],
+    [200, []],
     [
       200,
-      [
-        {
-          eta: 1,
-          updates: [{ functionName: "unknown" }],
-          affectedCreditSuites: [],
-        },
-      ],
+      {
+        meta,
+        data: [
+          {
+            eta: 1,
+            updates: [{ functionName: "unknown" }],
+            affectedCreditSuites: [],
+          },
+        ],
+      },
     ],
   ])("rejects HTTP/schema failure %s %j", async (status, body) => {
     respond(body, status);
@@ -186,7 +386,7 @@ describe("pending updates", () => {
   });
 
   it("rejects an unconfigured chain without making a request", async () => {
-    const fetch = respond([]);
+    const fetch = respond({ meta, data: [] });
     await expect(
       new OffchainPendingUpdates(options).list({
         kind: "pool",
@@ -198,7 +398,7 @@ describe("pending updates", () => {
   });
 
   it("exposes the SDK function in offchain mode", async () => {
-    respond([]);
+    respond({ meta, data: [] });
     const sdk = new GearboxSDK({
       mode: "offchain",
       networks: ["Mainnet"],
@@ -211,7 +411,7 @@ describe("pending updates", () => {
 });
 
 it("exposes pending updates in both mode without attaching onchain", async () => {
-  const fetch = respond([]);
+  const fetch = respond({ meta, data: [] });
   const onchain = new MultichainSDK({
     chains: { Mainnet: { rpcURLs: ["http://localhost:1"] } },
   });
