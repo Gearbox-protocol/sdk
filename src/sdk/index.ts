@@ -1,4 +1,3 @@
-export { rateCurveFromUpdate } from "../offchain/pendingUpdates/rateCurveFromUpdate.js";
 export * from "./AbstractNamespace.js";
 export * from "./analytics/index.js";
 export * from "./errors/index.js";
