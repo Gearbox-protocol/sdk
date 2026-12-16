@@ -216,7 +216,8 @@ export interface MidasCreditSuite {
  *
  * A manager with a gateway adapter is a suite on its own, so its degen NFT
  * is not consulted. Suites that only have a Midas degen NFT read `mToken`
- * from the gateway.
+ * from the gateway. The Midas degen NFT may sit behind one or more signature
+ * degen NFTs; `CreditSuite.degenNFT()` follows that chain.
  */
 export async function discoverMidasCreditSuites(
   sdk: OnchainSDK,
