@@ -1,43 +1,47 @@
 import { z } from "zod/v4";
 import { ZodAddress } from "../onchain/utils/zod.js";
+import { apyBreakdownSchema, rateCurveSchema } from "./opportunities.schema.js";
 import type {
   CreditSuiteUpdate,
   MarketUpdate,
   PositionPendingUpdate,
 } from "./pendingUpdates.js";
-import { timestampSchema, tokenSchema } from "./primitives.schema.js";
+import {
+  bpsSchema,
+  leverageSchema,
+  timestampSchema,
+  tokenAmountSchema,
+  tokenSchema,
+} from "./primitives.schema.js";
 
-const token = tokenSchema.omit({ chainId: true, assetType: true });
-const numberChange = z.object({ old: z.number(), new: z.number() });
 const fees = z.object({
-  feeLiquidation: z.number(),
-  liquidationPremium: z.number(),
-  feeLiquidationExpired: z.number(),
-  liquidationPremiumExpired: z.number(),
+  liquidationFee: bpsSchema,
+  liquidationPremium: bpsSchema,
+  liquidationFeeExpired: bpsSchema,
+  liquidationPremiumExpired: bpsSchema,
 });
-const irm = z.object({
-  U_1: z.number(),
-  U_2: z.number(),
-  R_base: z.number(),
-  R_slope1: z.number(),
-  R_slope2: z.number(),
-  R_slope3: z.number(),
-  isBorrowingMoreU2Forbidden: z.boolean(),
-});
+
+function change<S extends z.ZodType>(schema: S) {
+  return z.object({ old: schema, new: schema });
+}
+
 const common = [
   z.object({
     functionName: z.literal("updateInterestRateModel"),
-    stateChange: z.object({ old: irm, new: irm }),
+    stateChange: change(rateCurveSchema),
   }),
   z.object({
     functionName: z.enum(["setPriceFeed", "setReservePriceFeed"]),
-    token,
-    stateChange: z.object({ old: ZodAddress().nullable(), new: ZodAddress() }),
+    token: tokenSchema,
+    stateChange: z.object({
+      old: ZodAddress().nullable(),
+      new: ZodAddress(),
+    }),
   }),
   z.object({
     functionName: z.literal("setRate"),
-    token,
-    stateChange: z.object({ old: z.number().nullable(), new: z.number() }),
+    token: tokenSchema,
+    stateChange: change(bpsSchema),
   }),
 ] as const;
 
@@ -50,7 +54,7 @@ export const marketUpdateSchema = z.object({
       z.object({ functionName: z.enum(["pause", "unpause"]) }),
       z.object({
         functionName: z.literal("addToken"),
-        token,
+        token: tokenSchema,
         priceFeed: ZodAddress(),
       }),
       z.object({
@@ -59,12 +63,12 @@ export const marketUpdateSchema = z.object({
       }),
       z.object({
         functionName: z.literal("setTokenLimit"),
-        token,
-        stateChange: numberChange,
+        token: tokenSchema,
+        stateChange: change(tokenAmountSchema),
       }),
       z.object({
         functionName: z.literal("setTotalDebtLimit"),
-        stateChange: numberChange,
+        stateChange: change(tokenAmountSchema),
       }),
     ]),
   ),
@@ -78,23 +82,35 @@ const accountActions = [
   }),
   z.object({
     functionName: z.literal("rampLiquidationThreshold"),
-    token,
+    token: tokenSchema,
     rampStart: timestampSchema,
     rampDuration: z.number().nonnegative(),
-    stateChange: numberChange,
+    stateChange: change(bpsSchema),
   }),
   z.object({
     functionName: z.literal("setFees"),
-    stateChange: z.object({ old: fees, new: fees }),
+    stateChange: change(fees),
   }),
-  z.object({ functionName: z.enum(["allowToken", "forbidToken"]), token }),
+  z.object({
+    functionName: z.enum(["allowToken", "forbidToken"]),
+    token: tokenSchema,
+  }),
+  z.object({
+    functionName: z.enum(["upgradeCreditFacade", "setExpirationDate"]),
+    stateChange: change(
+      z.object({
+        expirable: z.boolean(),
+        expirationDate: timestampSchema.nullable(),
+      }),
+    ),
+  }),
 ] as const;
 const strategies = z
   .array(
     z.object({
-      token,
-      leverage: numberChange,
-      netApy: numberChange,
+      token: tokenSchema,
+      leverage: change(leverageSchema),
+      netApy: change(bpsSchema),
     }),
   )
   .optional();
@@ -108,12 +124,12 @@ export const creditSuiteUpdateSchema = z.object({
         ...accountActions,
         z.object({
           functionName: z.literal("setCreditManagerDebtLimit"),
-          stateChange: numberChange,
+          stateChange: change(tokenAmountSchema),
         }),
         z.object({
           functionName: z.literal("addCollateralToken"),
-          token,
-          lt: z.number(),
+          token: tokenSchema,
+          lt: bpsSchema,
         }),
       ])
       .and(z.object({ strategies })),
@@ -121,8 +137,8 @@ export const creditSuiteUpdateSchema = z.object({
 }) satisfies z.ZodType<CreditSuiteUpdate>;
 
 const accountMetrics = {
-  healthFactor: numberChange.nullable().optional(),
-  netApy: numberChange.optional(),
+  healthFactor: change(bpsSchema).nullable().optional(),
+  netApy: change(apyBreakdownSchema).optional(),
 };
 export const positionPendingUpdateSchema = z.object({
   eta: timestampSchema,
