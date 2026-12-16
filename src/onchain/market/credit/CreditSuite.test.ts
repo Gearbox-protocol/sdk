@@ -1,12 +1,29 @@
-import { type Address, getAddress } from "viem";
+import {
+  type Address,
+  encodeAbiParameters,
+  getAddress,
+  type Hex,
+  stringToHex,
+} from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { signatureDegenNFTStateParams } from "../../../abi/signatureDegenNFT.js";
 import type { Curator, Token, UnderlyingToken } from "../../../model/index.js";
-import type { CreditSuiteState } from "../../base/index.js";
+import {
+  ChainContractsRegister,
+  type Construct,
+  type CreditSuiteState,
+} from "../../base/index.js";
 import { ADDRESS_0X0 } from "../../constants/index.js";
 import type { OnchainSDK } from "../../OnchainSDK.js";
 import type { MultiCall } from "../../types/index.js";
 import { AddressMap } from "../../utils/index.js";
-import { SignatureDegenNFT } from "../degen-nft/SignatureDegenNFT.js";
+import { FacadeDegenNFT } from "../degen-nft/FacadeDegenNFT.js";
+import {
+  DEGEN_NFT_SIGNATURE,
+  SignatureDegenNFT,
+} from "../degen-nft/SignatureDegenNFT.js";
+import { DEGEN_NFT_MIDAS } from "../rwa/midas/constants.js";
+import { MidasDegenNFT } from "../rwa/midas/MidasDegenNFT.js";
 import { CreditSuite } from "./CreditSuite.js";
 import createCreditConfigurator from "./createCreditConfigurator.js";
 import createCreditFacade from "./createCreditFacade.js";
@@ -328,6 +345,14 @@ describe("CreditSuite.maxBorrowAmount", () => {
 });
 
 const DEGEN = getAddress("0x1111111111111111111111111111111111111111");
+const MIDAS_NFT = getAddress("0x4444444444444444444444444444444444444444");
+const GATEWAY = getAddress("0x5555555555555555555555555555555555555555");
+const SIGNER = getAddress("0x6666666666666666666666666666666666666666");
+const GREENLISTED_ROLE: Hex = `0x${"77".repeat(32)}`;
+
+function ok<T>(result: T): { status: "success"; result: T } {
+  return { status: "success", result };
+}
 
 const load = vi.fn();
 
@@ -336,15 +361,20 @@ beforeEach(() => {
 });
 
 function degenSuite(degenNFT: Address): CreditSuite {
+  return gatedSuite(
+    degenNFT === ADDRESS_0X0
+      ? undefined
+      : ({
+          address: degenNFT,
+          load: () => load(degenNFT),
+          next: { address: WETH, load: () => load(WETH) },
+        } as unknown as FacadeDegenNFT),
+  );
+}
+
+function gatedSuite(gate: FacadeDegenNFT | undefined): CreditSuite {
   vi.mocked(createCreditFacade).mockReturnValue({
-    degenNFT:
-      degenNFT === ADDRESS_0X0
-        ? undefined
-        : {
-            address: degenNFT,
-            load: () => load(degenNFT),
-            next: { address: WETH, load: () => load(WETH) },
-          },
+    degenNFT: gate,
   } as unknown as ICreditFacadeContract);
   vi.mocked(createCreditManager).mockReturnValue(
     {} as unknown as ICreditManagerContract,
@@ -387,6 +417,47 @@ describe("CreditSuite.degenNFT", () => {
     await expect(lookup).resolves.toBe(kyc);
     await expect(suite.degenNFT()).resolves.toBe(kyc);
     expect(load.mock.calls).toEqual([[DEGEN], [WETH]]);
+  });
+
+  it("resolves a Midas NFT chained behind a signature gate", async () => {
+    const multicall = vi
+      .fn()
+      .mockResolvedValueOnce([
+        ok(stringToHex(DEGEN_NFT_SIGNATURE, { size: 32 })),
+        ok(310n),
+        ok(
+          encodeAbiParameters(signatureDegenNFTStateParams, [
+            SIGNER,
+            SIGNER,
+            1,
+            MIDAS_NFT,
+          ]),
+        ),
+      ])
+      .mockResolvedValueOnce([
+        ok(stringToHex(DEGEN_NFT_MIDAS, { size: 32 })),
+        ok(311n),
+        ok(
+          encodeAbiParameters(
+            [{ type: "address" }, { type: "address" }, { type: "bytes32" }],
+            [GATEWAY, SIGNER, GREENLISTED_ROLE],
+          ),
+        ),
+      ]);
+    const register = new ChainContractsRegister({
+      multicall,
+    } as unknown as Construct["client"]);
+    const suite = gatedSuite(new FacadeDegenNFT(register, DEGEN));
+
+    const nft = await suite.degenNFT();
+
+    expect(nft).toBeInstanceOf(MidasDegenNFT);
+    expect(nft).toMatchObject({
+      address: MIDAS_NFT,
+      protocol: "midas",
+      gateway: GATEWAY,
+    });
+    expect(multicall).toHaveBeenCalledTimes(2);
   });
 });
 
