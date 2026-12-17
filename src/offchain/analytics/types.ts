@@ -32,6 +32,15 @@ export interface IOffchainAnalyticsPositions {
   /**
    * Every current position in the protocol, with its owning borrower, after
    * applying the requested filter, ordering and pagination.
+   *
+   * Use `borrower` to filter by owner only. To search with a single wallet
+   * or strategy credit account address, use `borrowerOrCreditAccount`.
+   *
+   * ```ts
+   * const { data } = await sdk.analytics.positions.list({
+   *   borrowerOrCreditAccount: address,
+   * });
+   * ```
    **/
   list(
     options?: AnalyticsPositionListOptions,
