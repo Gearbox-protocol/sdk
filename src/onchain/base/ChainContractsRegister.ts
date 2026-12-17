@@ -1,4 +1,5 @@
 import type { Abi, Address, Chain, Hex, PublicClient, Transport } from "viem";
+import { errorAbis } from "../../abi/errors.js";
 import { NOT_DEPLOYED } from "../constants/addresses.js";
 import type { MultiCall } from "../types/index.js";
 import type { ILogger } from "../types/logger.js";
@@ -122,6 +123,28 @@ export class ChainContractsRegister {
   public labelAddress(address: Address, omitAddress?: boolean): string {
     const label = this.labels.get(address);
     return label ? (omitAddress ? label : `${address} [${label}]`) : address;
+  }
+
+  /**
+   * Returns all labelled addresses.
+   * @returns `[checksummedAddress, label]` pairs in insertion order.
+   */
+  public addressLabels(): Array<[Address, string]> {
+    return this.labels.entries();
+  }
+
+  /**
+   * Returns the distinct ABIs of all registered contracts, followed by the
+   * shared gearbox exception ABI.
+   * Contracts of the same type share one ABI reference, so each appears once.
+   */
+  public contractAbis(): Abi[] {
+    const abis = new Set<Abi>();
+    for (const contract of this.contracts.values()) {
+      abis.add(contract.abi);
+    }
+    abis.add(errorAbis);
+    return Array.from(abis);
   }
 
   /**
