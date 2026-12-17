@@ -104,6 +104,12 @@ export interface AnalyticsCuratorOption {
 export interface AnalyticsPositionListOptions extends PositionFilter {
   /** Keep only positions owned by this wallet. */
   borrower?: Address;
+  /**
+   * Match the resolved owner of a pool or strategy position, or the credit
+   * account of a strategy position. If `borrower` is also set, both filters
+   * must match.
+   */
+  borrowerOrCreditAccount?: Address;
   /** Keep only positions associated with the given pool or pools. */
   pool?: AnalyticsContractRef | readonly AnalyticsContractRef[];
   /** Keep only positions associated with the given credit manager or managers. */

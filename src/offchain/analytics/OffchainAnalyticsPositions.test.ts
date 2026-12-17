@@ -12,6 +12,7 @@ import { OffchainAnalyticsPositions } from "./OffchainAnalyticsPositions.js";
 const MAINNET = chains.Mainnet.id;
 const PLASMA = chains.Plasma.id;
 const BORROWER = "0x1111111111111111111111111111111111111111" as Address;
+const CREDIT_ACCOUNT = "0xaBcDef0123456789abcdef0123456789abcdef01" as Address;
 const POOL = "0x2222222222222222222222222222222222222222" as Address;
 const CREDIT_MANAGER = "0x3333333333333333333333333333333333333333" as Address;
 const OTHER_POOL = "0x4444444444444444444444444444444444444444" as Address;
@@ -92,6 +93,39 @@ describe("protocol-wide analytics positions", () => {
     expect(requested().searchParams.get("chainIds")).toBe(
       `${MAINNET},${PLASMA}`,
     );
+  });
+
+  it.each([
+    { borrower: BORROWER },
+    { borrowerOrCreditAccount: CREDIT_ACCOUNT },
+    { borrower: BORROWER, borrowerOrCreditAccount: CREDIT_ACCOUNT },
+  ])("round-trips the supplied address filters %j", async options => {
+    await positions().list(options);
+
+    const params = requestedParams();
+    expect(params).toStrictEqual({
+      ...options,
+      chainIds: `${MAINNET},${PLASMA}`,
+    });
+    expect(z.decode(analyticsPositionListQuerySchema, params)).toStrictEqual({
+      ...options,
+      chainIds: [MAINNET, PLASMA],
+    });
+  });
+
+  it.each([
+    "",
+    "0x1234",
+    `${MAINNET}:${CREDIT_ACCOUNT}`,
+    `${BORROWER},${CREDIT_ACCOUNT}`,
+    [CREDIT_ACCOUNT],
+  ])("rejects an invalid borrowerOrCreditAccount %j", async value => {
+    const options = { borrowerOrCreditAccount: value };
+    await expect(
+      positions().list(options as AnalyticsPositionListOptions),
+    ).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(() => analyticsPositionListQuerySchema.parse(options)).toThrow();
   });
 
   it("encodes filtering, sorting and pagination in one request", async () => {
