@@ -105,6 +105,7 @@ export const analyticsPositionSchema = z.discriminatedUnion("kind", [
 /** {@link AnalyticsPositionListOptions} */
 export const analyticsPositionListOptionsSchema = z.object({
   borrower: addressSchema.optional(),
+  borrowerOrCreditAccount: addressSchema.optional(),
   pool: contractFilterSchema.optional(),
   creditManager: contractFilterSchema.optional(),
   asset: contractFilterSchema.optional(),
@@ -128,12 +129,14 @@ export const analyticsPositionListOptionsSchema = z.object({
 
 /**
  * {@link AnalyticsPositionListOptions} as URL query parameters.
+ * `borrower` and `borrowerOrCreditAccount` each take one plain EVM address.
  * Pool, credit manager and asset choices are comma-separated `chainId:address`
  * references; curator choices are comma-separated names. An empty string
  * carries an empty list rather than an unrestricted condition.
  **/
 export const analyticsPositionListQueryParamsSchema = z.object({
   borrower: addressParamSchema.optional(),
+  borrowerOrCreditAccount: addressParamSchema.optional(),
   pool: contractFilterParamSchema.optional(),
   creditManager: contractFilterParamSchema.optional(),
   asset: contractFilterParamSchema.optional(),
@@ -168,6 +171,11 @@ export const analyticsPositionListQuerySchema = z.codec(
       ...(params.borrower === undefined
         ? {}
         : { borrower: params.borrower as Address }),
+      ...(params.borrowerOrCreditAccount === undefined
+        ? {}
+        : {
+            borrowerOrCreditAccount: params.borrowerOrCreditAccount as Address,
+          }),
       ...(params.pool === undefined
         ? {}
         : { pool: decodeChoices(params.pool, decodeContractRef) }),
@@ -211,6 +219,7 @@ export const analyticsPositionListQuerySchema = z.codec(
     }),
     encode: options => ({
       borrower: options.borrower,
+      borrowerOrCreditAccount: options.borrowerOrCreditAccount,
       pool: encodeChoices(options.pool, encodeContractRef),
       creditManager: encodeChoices(options.creditManager, encodeContractRef),
       asset: encodeChoices(options.asset, encodeContractRef),

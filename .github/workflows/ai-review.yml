@@ -57,7 +57,7 @@ jobs:
         run: git -C pr merge-base origin/master HEAD
 
       # No step after this one may need sudo: drop-sudo is irreversible for the job.
-      - uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
+      - uses: openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114 # v1.15
         id: codex
         with:
           openai-api-key: ${{ secrets.CODEX_API_KEY }}

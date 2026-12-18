@@ -6,10 +6,12 @@ import type {
   OnchainSDK,
 } from "../onchain/index.js";
 import { isDust, PERCENTAGE_FACTOR, WAD } from "../onchain/index.js";
+import { CannotLowerHealthFactorError } from "./CannotLowerHealthFactorError.js";
 
 /**
  * Given credit accounts, calculates new liquidation thresholds that needs to be set to drop account health factor a bit to make it eligible for partial liquidation
  * @param ca
+ * @throws {CannotLowerHealthFactorError} if account's assets have zero weighted value or its underlying balance covers the debt
  */
 export async function calcLiquidatableLTs(
   sdk: OnchainSDK,
@@ -62,10 +64,14 @@ export async function calcLiquidatableLTs(
     }
   }
   if (divisor === 0n) {
-    throw new Error("warning: assets have zero weighted value in underlying");
+    throw new CannotLowerHealthFactorError(
+      "assets have zero weighted value in underlying",
+    );
   }
   if (dividend <= 0n) {
-    throw new Error(`warning: account balance in underlying covers debt`);
+    throw new CannotLowerHealthFactorError(
+      "account balance in underlying covers debt",
+    );
   }
   const k = (WAD * dividend) / divisor;
 
