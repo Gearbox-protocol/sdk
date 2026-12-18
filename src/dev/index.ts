@@ -1,5 +1,6 @@
 export * from "./AccountOpener.js";
 export * from "./abi.js";
+export * from "./CannotLowerHealthFactorError.js";
 export * from "./calcLiquidatableLTs.js";
 export * from "./claimFromFaucet.js";
 export * from "./create2.js";

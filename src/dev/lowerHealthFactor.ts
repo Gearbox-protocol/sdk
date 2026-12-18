@@ -6,6 +6,7 @@ import type {
   OnchainSDK,
 } from "../onchain/index.js";
 import { TypedObjectUtils } from "../onchain/index.js";
+import { CannotLowerHealthFactorError } from "./CannotLowerHealthFactorError.js";
 import { calcLiquidatableLTs } from "./calcLiquidatableLTs.js";
 import type { AnvilClient } from "./createAnvilClient.js";
 import { setLTs } from "./ltUtils.js";
@@ -36,6 +37,7 @@ export interface LoweredHealthFactor {
 /**
  * Lowers liquidation thresholds of credit account's credit manager on anvil, so that account's health factor drops to `hf`.
  * Does not update LTs held in sdk's cached credit manager state.
+ * @throws {CannotLowerHealthFactorError} if account has no debt, or no change of LTs can bring its health factor to `hf`
  */
 export async function lowerHealthFactor(
   anvil: AnvilClient,
@@ -45,7 +47,7 @@ export async function lowerHealthFactor(
 ): Promise<LoweredHealthFactor> {
   const { hf, logger } = options;
   if (ca.debt === 0n) {
-    throw new Error("warning: zero-debt account");
+    throw new CannotLowerHealthFactorError("zero-debt account");
   }
   const cm = sdk.marketRegister.findCreditManager(ca.creditManager);
   const newLTs = await calcLiquidatableLTs(sdk, ca, hf, logger);
