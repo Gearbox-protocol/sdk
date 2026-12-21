@@ -19,6 +19,7 @@ export class TransferMinter extends AbstractMinter implements IMinter {
       functionName: "mint",
       args: [amount],
       chain: this.anvil.chain,
+      gas: this.gas,
     });
     this.logger?.debug(
       `mint ${this.fmt(token, amount)} to ${owner} in tx ${hash}`,
@@ -36,6 +37,7 @@ export class TransferMinter extends AbstractMinter implements IMinter {
       functionName: "transfer",
       args: [dest, amount],
       chain: this.anvil.chain,
+      gas: this.gas,
     });
     this.logger?.debug(
       `transfer ${this.fmt(token, amount)}  from ${owner} to ${dest} in tx ${hash}`,

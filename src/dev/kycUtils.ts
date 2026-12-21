@@ -41,6 +41,10 @@ export interface RegisterSecuritizeInvestorProps {
    * DSToken address
    */
   token: Address;
+  /**
+   * Gas limit of every registry write, estimated by anvil when omitted
+   */
+  gas?: bigint;
   logger?: ILogger;
 }
 
@@ -127,7 +131,7 @@ async function useSecuritizeAdmin(
 export async function registerSecuritizeInvestor(
   props: RegisterSecuritizeInvestorProps,
 ): Promise<void> {
-  const { investor, anvil, token, logger } = props;
+  const { investor, anvil, token, gas, logger } = props;
 
   const registryServiceId = await anvil.readContract({
     address: token,
@@ -186,6 +190,7 @@ export async function registerSecuritizeInvestor(
           abi: iDSRegistryServiceAbi,
           functionName: "registerInvestor",
           args: [investorId, investorId],
+          gas,
           throwOnReceiptRevert: true,
         });
         logger?.debug(`Registered investor "${investorId}"`);
@@ -197,6 +202,7 @@ export async function registerSecuritizeInvestor(
         abi: iDSRegistryServiceAbi,
         functionName: "addWallet",
         args: [investor, investorId],
+        gas,
         throwOnReceiptRevert: true,
       });
       logger?.debug(`Added wallet ${investor} for investor "${investorId}"`);
@@ -209,6 +215,7 @@ export async function registerSecuritizeInvestor(
           abi: iDSRegistryServiceAbi,
           functionName: "setCountry",
           args: [investorId, "US"],
+          gas,
           throwOnReceiptRevert: true,
         });
         logger?.debug(`Set country for investor "${investorId}" to "US"`);
@@ -226,6 +233,7 @@ export async function registerSecuritizeInvestor(
             MAX_UINT256,
             "fake proof",
           ],
+          gas,
           throwOnReceiptRevert: true,
         });
         logger?.debug(`Set attributes for investor "${investorId}"`);
@@ -280,6 +288,10 @@ export interface RegisterMidasInvestorProps {
    */
   sdk?: OnchainSDK;
   marketConfigurators?: Address[];
+  /**
+   * Gas limit of every role grant, estimated by anvil when omitted
+   */
+  gas?: bigint;
   logger?: ILogger;
 }
 
@@ -294,10 +306,17 @@ export interface RegisterMidasInvestorProps {
 export async function registerMidasInvestor(
   props: RegisterMidasInvestorProps,
 ): Promise<void> {
-  const { anvil, investor, admin, logger } = props;
+  const { anvil, investor, admin, gas, logger } = props;
 
   const gateway = await findMidasGateway(props);
-  await greenlistMidasGateway({ anvil, investor, admin, gateway, logger });
+  await greenlistMidasGateway({
+    anvil,
+    investor,
+    admin,
+    gateway,
+    gas,
+    logger,
+  });
 }
 
 export interface GreenlistMidasGatewayProps {
@@ -315,6 +334,10 @@ export interface GreenlistMidasGatewayProps {
    * Midas gateway address
    */
   gateway: Address;
+  /**
+   * Gas limit of every role grant, estimated by anvil when omitted
+   */
+  gas?: bigint;
   logger?: ILogger;
 }
 
@@ -324,7 +347,7 @@ export interface GreenlistMidasGatewayProps {
 export async function greenlistMidasGateway(
   props: GreenlistMidasGatewayProps,
 ): Promise<void> {
-  const { anvil, investor, admin, gateway, logger } = props;
+  const { anvil, investor, admin, gateway, gas, logger } = props;
 
   const [accessControl, mode, greenlistedRole] = await anvil.multicall({
     allowFailure: false,
@@ -401,6 +424,7 @@ export async function greenlistMidasGateway(
         abi: iMidasAccessControlAbi,
         functionName: "grantRole",
         args: [role, account],
+        gas,
         throwOnReceiptRevert: true,
       });
       logger?.debug(`midas: granted role ${role} to ${account}`);
@@ -476,6 +500,10 @@ export interface RegisterRWAInvestorProps {
    * Defaults to {@link DEFAULT_MIDAS_ADMIN}.
    */
   midasAdmin?: Address;
+  /**
+   * Gas limit of every KYC write, estimated by anvil when omitted
+   */
+  gas?: bigint;
   logger?: ILogger;
 }
 
@@ -514,6 +542,7 @@ export async function registerRWAInvestor(
     sdk,
     investor,
     midasAdmin = DEFAULT_MIDAS_ADMIN,
+    gas,
     logger,
   } = props;
 
@@ -531,6 +560,7 @@ export async function registerRWAInvestor(
         anvil,
         investor: investor,
         token,
+        gas,
         logger,
       });
       securitizeTokens.push(token);
@@ -549,6 +579,7 @@ export async function registerRWAInvestor(
         investor: investor,
         admin: midasAdmin,
         gateway,
+        gas,
         logger,
       });
       midasGateways.push(gateway);
