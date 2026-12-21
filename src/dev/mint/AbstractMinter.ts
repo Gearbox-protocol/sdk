@@ -3,18 +3,20 @@ import { ierc20Abi } from "../../abi/iERC20.js";
 import { type OnchainSDK, SDKConstruct } from "../../onchain/index.js";
 import { iOwnableAbi } from "../abi.js";
 import type { AnvilClient } from "../createAnvilClient.js";
-import type { IMinter } from "./types.js";
+import type { IMinter, MinterOptions } from "./types.js";
 
 export default abstract class AbstractMinter
   extends SDKConstruct
   implements IMinter
 {
   protected readonly anvil: AnvilClient;
+  protected readonly gas?: bigint;
   public name: string;
 
-  constructor(sdk: OnchainSDK, anvil: AnvilClient) {
+  constructor(sdk: OnchainSDK, anvil: AnvilClient, options?: MinterOptions) {
     super(sdk);
     this.anvil = anvil;
+    this.gas = options?.gas;
     this.name = this.constructor.name;
   }
 
