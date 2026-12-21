@@ -1,5 +1,12 @@
 import type { Address } from "viem";
 
+export interface MinterOptions {
+  /**
+   * Gas limit of every mint and transfer, estimated by anvil when omitted
+   */
+  gas?: bigint;
+}
+
 export interface IMinter {
   /**
    * Tries to mint tokens, returns the balance after attempt (success or not)

@@ -16,6 +16,10 @@ export interface LowerHealthFactorOptions {
    * Target health factor in bps, defaults to 9990
    */
   hf?: bigint;
+  /**
+   * Gas limit of every LT change, estimated by anvil when omitted
+   */
+  gas?: bigint;
   logger?: ILogger;
 }
 
@@ -45,7 +49,7 @@ export async function lowerHealthFactor(
   ca: CreditAccountData,
   options: LowerHealthFactorOptions = {},
 ): Promise<LoweredHealthFactor> {
-  const { hf, logger } = options;
+  const { hf, gas, logger } = options;
   if (ca.debt === 0n) {
     throw new CannotLowerHealthFactorError("zero-debt account");
   }
@@ -56,7 +60,7 @@ export async function lowerHealthFactor(
     oldLTs[t] = cm.creditManager.liquidationThresholds.mustGet(t);
   }
 
-  await setLTs(anvil, cm.state, newLTs, logger);
+  await setLTs(anvil, cm.state, newLTs, logger, { gas });
   const account = await sdk.accounts.getCreditAccountData(ca.creditAccount);
   if (!account) {
     throw new Error(`cannot find credit account ${ca.creditAccount}`);

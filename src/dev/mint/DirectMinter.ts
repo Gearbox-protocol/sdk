@@ -19,6 +19,7 @@ export class DirectMinter extends AbstractMinter implements IMinter {
       functionName: "mint",
       args: [dest, amount],
       chain: this.anvil.chain,
+      gas: this.gas,
     });
     this.logger?.debug(
       `mint ${this.fmt(token, amount)} to ${owner} in tx ${hash}`,
