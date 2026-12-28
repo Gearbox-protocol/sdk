@@ -11,6 +11,7 @@ import type {
   InsufficientBalanceError,
   InsufficientCollateralError,
   InsufficientPoolLiquidityError,
+  InvalidDelayedIntentRecipientError,
   LeverageOutOfRangeError,
   MalformedTransactionError,
   MarketExpiredError,
@@ -307,6 +308,7 @@ describe("every prepare method names exactly its own errors", () => {
           | CreditAccountNotFoundError
           | UnexpectedFailureError
           | NoRecordedIntentError
+          | InvalidDelayedIntentRecipientError
           | NoDelayedRouteError
           | WithdrawalInProgressError
           | UnsupportedTokenPairError
