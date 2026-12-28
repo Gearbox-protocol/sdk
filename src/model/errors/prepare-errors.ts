@@ -128,6 +128,26 @@ export function noRecordedIntent(): NoRecordedIntentError {
   };
 }
 
+/** A recorded withdrawal or close names a recipient the account cannot authorize automatically. */
+export interface InvalidDelayedIntentRecipientError extends IGearboxError {
+  code: "invalidDelayedIntentRecipient";
+  recipient: Address;
+  expectedRecipient: Address;
+}
+
+/** {@inheritDoc InvalidDelayedIntentRecipientError} */
+export function invalidDelayedIntentRecipient(
+  recipient: Address,
+  expectedRecipient: Address,
+): InvalidDelayedIntentRecipientError {
+  return {
+    code: "invalidDelayedIntentRecipient",
+    message: "The recorded withdrawal recipient is not valid for this account.",
+    recipient,
+    expectedRecipient,
+  };
+}
+
 /**
  * Opening asked for no target token and the market names none of its own, so
  * there is nothing to put the position into.

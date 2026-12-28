@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { decodeFunctionData } from "viem";
+import { decodeFunctionData, zeroAddress } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import {
   iCreditFacadeMulticallV310Abi,
@@ -1258,6 +1258,100 @@ describe("PrepareApi — the two-transaction route", () => {
     });
   });
 
+  async function withRecipient(owner: Address, investor?: Address) {
+    const { api, sdk, position } = buildStrategyApi(venue);
+    const data = await sdk.accounts.getCreditAccountData(
+      position.creditAccount,
+    );
+    if (!data) throw new Error("missing account");
+    vi.spyOn(sdk.accounts, "getCreditAccountData").mockResolvedValue({
+      ...data,
+      owner,
+      investor,
+    });
+    return { api, position, sdk };
+  }
+
+  it("rejects a recorded third-party exit but still allows claiming as collateral", async () => {
+    const { api, position, sdk } = await withRecipient(WALLET);
+    const accountRead = vi
+      .mocked(sdk.accounts.getCreditAccountData)
+      .mockClear();
+    const marketLookup = vi
+      .mocked(sdk.marketRegister.findByCreditManager)
+      .mockClear();
+    const claimable = claimableOf({ type: "CLOSE_ACCOUNT", to: POS });
+    expect(await api.finalize(position, { claimable })).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalidDelayedIntentRecipient",
+        recipient: POS,
+        expectedRecipient: WALLET,
+      },
+    });
+    expect(accountRead).toHaveBeenCalledTimes(1);
+    expect(marketLookup).not.toHaveBeenCalled();
+    const prepared = plan(
+      await api.finalize(position, {
+        claimable,
+        intent: { type: "ADD_COLLATERAL" },
+      }),
+    );
+    expect(prepared.operations.map(o => o.type)).toEqual([
+      "claimDelayedWithdrawal",
+    ]);
+  });
+
+  it("rejects a partial withdrawal to the vault proxy when an investor is known", async () => {
+    const { api, position } = await withRecipient(POS, WALLET);
+    const claimable = halfClaimableOf({
+      type: "WITHDRAW_COLLATERAL",
+      to: POS,
+      sourceToken: POS,
+      withdrawToken: UND,
+      withdrawAmount: 10000000000n,
+      debtRepaid: 0n,
+    });
+    expect(await api.finalize(position, { claimable })).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalidDelayedIntentRecipient",
+        recipient: POS,
+        expectedRecipient: WALLET,
+      },
+    });
+  });
+
+  it.each([POS, zeroAddress])(
+    "rejects recipient %s when the investor is zero",
+    async to => {
+      const { api, position } = await withRecipient(POS, zeroAddress);
+      const claimable = claimableOf({ type: "CLOSE_ACCOUNT", to });
+      expect(await api.finalize(position, { claimable })).toMatchObject({
+        ok: false,
+        error: {
+          code: "invalidDelayedIntentRecipient",
+          recipient: to,
+          expectedRecipient: zeroAddress,
+        },
+      });
+    },
+  );
+
+  it("honors an explicitly supplied exit recipient", async () => {
+    const { api, position } = await withRecipient(WALLET);
+    const prepared = plan(
+      await api.finalize(position, {
+        claimable: claimableOf(undefined),
+        intent: { type: "CLOSE_ACCOUNT", to: POS },
+      }),
+    );
+    expect(prepared.operations.at(-1)).toMatchObject({
+      type: "withdrawCollateral",
+      to: POS,
+    });
+  });
+
   it("finalize refuses a claim that names nothing to resume", async () => {
     const { api, position } = buildStrategyApi(venue);
 
@@ -1280,7 +1374,7 @@ describe("PrepareApi — the two-transaction route", () => {
   });
 
   it("finalize hands back what a claim that matured in part did not settle", async () => {
-    const { api, position } = buildStrategyApi(venue);
+    const { api, position } = await withRecipient(WALLET);
 
     const result = await api.finalize(position, {
       claimable: halfClaimableOf({
@@ -1308,13 +1402,17 @@ describe("PrepareApi — the two-transaction route", () => {
   });
 
   it("finalize completes an exit from the claim it recorded", async () => {
-    const { api, position } = buildStrategyApi(venue);
+    const { api, position } = await withRecipient(POS, WALLET);
 
     const result = await api.finalize(position, {
       claimable: claimableOf({ type: "CLOSE_ACCOUNT", to: WALLET }),
     });
 
     const prepared = plan(result);
+    expect(prepared.operations.at(-1)).toMatchObject({
+      type: "withdrawCollateral",
+      to: WALLET,
+    });
     // Everything left is sold, the loan is settled and the rest handed over.
     expect(prepared.state.totalDebt.value).toBe(0n);
     expect(prepared.state.totalValue.value).toBe(0n);

@@ -10,6 +10,7 @@ import type {
   InsufficientBalanceError,
   InsufficientCollateralError,
   InsufficientPoolLiquidityError,
+  InvalidDelayedIntentRecipientError,
   LeverageOutOfRangeError,
   MarketExpiredError,
   MultipleDelayedWithdrawalsError,
@@ -84,6 +85,7 @@ export interface MaxWithdrawCollateralOptions {
 export type {
   CreditAccountNotEmptyError,
   CreditAccountNotFoundError,
+  InvalidDelayedIntentRecipientError,
   MultipleDelayedWithdrawalsError,
   NoDelayedRouteError,
   NoRecordedIntentError,
@@ -1227,7 +1229,10 @@ export interface IOpportunitiesPrepare {
    * back.
    *
    * Answers like the instant flows, so both halves are consumed the same way.
-   * Reports `noRecordedIntent` when the claim names no operation to resume.
+   * Reports `noRecordedIntent` if the recorded operation is missing and
+   * `invalidDelayedIntentRecipient` if its recipient is zero or differs
+   * from the account owner (the investor for RWA accounts).
+   * An explicit intent is caller-authorized and overrides the record.
    *
    * A claim can settle only part of what was queued — a legacy Mellow
    * multivault hands over what it holds liquid and re-queues the rest — and then
@@ -1243,6 +1248,7 @@ export interface IOpportunitiesPrepare {
       (
         | AccountFlowError
         | NoRecordedIntentError
+        | InvalidDelayedIntentRecipientError
         | NoDelayedRouteError
         | WithdrawalInProgressError
         | UnsupportedTokenPairError

@@ -1,4 +1,4 @@
-import { type Address, isAddressEqual } from "viem";
+import { type Address, isAddressEqual, zeroAddress } from "viem";
 import type {
   Bps,
   ChainId,
@@ -23,6 +23,7 @@ import type {
 import {
   creditAccountNotEmpty,
   creditAccountNotFound,
+  invalidDelayedIntentRecipient,
   noRecordedIntent,
   noStrategyTargetCollateral,
   sdkErr,
@@ -81,6 +82,7 @@ import type {
   EmptyCreditAccountResult,
   FinalizeParams,
   FinalizeResult,
+  InvalidDelayedIntentRecipientError,
   IOpportunitiesPrepare,
   LpParams,
   LpRedeemParams,
@@ -186,6 +188,7 @@ export class PrepareApi
       (
         | AccountFlowError
         | NoRecordedIntentError
+        | InvalidDelayedIntentRecipientError
         | NoDelayedRouteError
         | WithdrawalInProgressError
         | UnsupportedTokenPairError
@@ -201,15 +204,31 @@ export class PrepareApi
       if (!intent) {
         return refused(noRecordedIntent(), state);
       }
-      const creditAccount = await slice(sdk, position.creditAccount);
+      const creditAccount = await sdk.accounts.getCreditAccountData(
+        position.creditAccount,
+      );
       if (!creditAccount) {
         return refused(creditAccountNotFound(position.creditAccount), state);
+      }
+      // Recorded metadata does not prove the owner chose this recipient.
+      // getCreditAccountData resolves the investor or throws for factory accounts.
+      if (!params.intent && "to" in intent) {
+        const recipient = creditAccount.investor ?? creditAccount.owner;
+        if (
+          isAddressEqual(recipient, zeroAddress) ||
+          !isAddressEqual(intent.to, recipient)
+        ) {
+          return refused(
+            invalidDelayedIntentRecipient(intent.to, recipient),
+            state,
+          );
+        }
       }
       return finalized(
         await service(sdk).finishIntent({
           intent,
           claimable: toClaimableWithdrawal(params.claimable),
-          creditAccount,
+          creditAccount: toCreditAccountSlice(creditAccount),
           sdk,
           slippage: params.slippage,
           quotaReserve: params.quotaReserve,
